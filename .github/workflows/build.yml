@@ -1,0 +1,101 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+    paths-ignore: ['README.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract zip into repo root
+        run: |
+          if ls ./*.zip > /dev/null 2>&1; then
+            Z=$(ls ./*.zip | head -1)
+            unzip -q -o "$Z" -d _x
+            D=$(dirname "$(find _x -name settings.gradle.kts | head -1)")
+            (cd "$D" && tar cf - --exclude=./.github .) | tar xf - -C .
+            rm -rf _x "$Z"
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git add -A
+            git commit -m "Extract project from zip"
+            git push
+          fi
+          echo "HEAD_SHA=$(git rev-parse HEAD)" >> $GITHUB_ENV
+          V=$(grep -m1 versionName app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
+          echo "VERSION=$V" >> $GITHUB_ENV
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Accept Android SDK licenses
+        run: |
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$SDKM" --licenses > /dev/null || true
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Prepare signing key
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS_SECRET: ${{ secrets.KEYSTORE_PASSWORD }}
+          KS_ALIAS_SECRET: ${{ secrets.KEY_ALIAS }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS_SECRET" ] || [ -z "$KS_ALIAS_SECRET" ]; then
+            echo "::error::Add KEYSTORE_BASE64, KEYSTORE_PASSWORD and KEY_ALIAS in Settings > Secrets and variables > Actions"
+            exit 1
+          fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/kutir.jks"
+          echo "KS_FILE=$RUNNER_TEMP/kutir.jks" >> $GITHUB_ENV
+          echo "KS_PASS=$KS_PASS_SECRET" >> $GITHUB_ENV
+          echo "KS_ALIAS=$KS_ALIAS_SECRET" >> $GITHUB_ENV
+
+      - name: Build release APK
+        run: gradle assembleRelease --no-daemon
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/release/app-release.apk Kutir.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          target_commitish: ${{ env.HEAD_SHA }}
+          name: Kutir ${{ env.VERSION }} (build ${{ github.run_number }})
+          make_latest: true
+          files: Kutir.apk
+          body: |
+            ## Kutir ${{ env.VERSION }}
+
+            Turn any website into its own Android app, each with a separate login, ad block and dark mode.
+
+            ### What's inside
+            - Lite apps from any website, with the favicon as the app icon
+            - Separate cookies and logins for every app
+            - Ad block with a built-in list, hosts-list import and custom rules
+            - Dark mode, desktop site, custom CSS, fullscreen and more per app
+
+            ### Install
+            1. Download **Kutir.apk** below.
+            2. Open it and allow *Install unknown apps* when asked.
+            3. New versions install over the old one. Requires Android 9 or newer.
+
+      - name: Keep only the last 5 releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --limit 100 --json tagName --jq '.[5:][].tagName' | while read t; do
+            gh release delete "$t" --cleanup-tag --yes
+          done
