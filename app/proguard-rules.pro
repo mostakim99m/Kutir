@@ -1,2 +1,3 @@
--dontwarn org.jetbrains.annotations.**
--dontwarn kotlin.**
+-keepattributes *Annotation*
+-dontwarn okhttp3.**
+-dontwarn okio.**
