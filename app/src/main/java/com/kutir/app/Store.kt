@@ -17,7 +17,8 @@ data class LiteApp(
     val keepOn: Boolean = false,
     val fullscreen: Boolean = false,
     val pullRefresh: Boolean = true,
-    val lock: Boolean = false
+    val lock: Boolean = false,
+    val chromeUA: Boolean = true
 )
 
 const val DEFAULT_LIST_URL = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"
@@ -47,7 +48,7 @@ object Store {
                     o.optBoolean("desktop", false), o.optString("css", ""),
                     o.optBoolean("blockImages", false), o.optBoolean("keepOn", false),
                     o.optBoolean("fullscreen", false), o.optBoolean("pullRefresh", true),
-                    o.optBoolean("lock", false)
+                    o.optBoolean("lock", false), o.optBoolean("chromeUA", true)
                 ))
             }
         } catch (_: Exception) {}
@@ -62,7 +63,7 @@ object Store {
                 .put("desktop", it.desktop).put("css", it.css)
                 .put("blockImages", it.blockImages).put("keepOn", it.keepOn)
                 .put("fullscreen", it.fullscreen).put("pullRefresh", it.pullRefresh)
-                .put("lock", it.lock))
+                .put("lock", it.lock).put("chromeUA", it.chromeUA))
         }
         val tmp = File(c.filesDir, "apps.json.tmp")
         tmp.writeText(arr.toString())

@@ -49,6 +49,7 @@ abstract class WebActivity : AppCompatActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var startUrl = ""
     private var errorShown = false
+    @Volatile private var pageHost = ""
     private lateinit var errorView: View
     private var guard: LockGuard? = null
     private var customView: View? = null
@@ -102,6 +103,18 @@ abstract class WebActivity : AppCompatActivity() {
         return box
     }
 
+    private fun baseDomain(h: String?): String {
+        val p = (h ?: "").lowercase().split('.')
+        return when {
+            p.size <= 2 -> p.joinToString(".")
+            p[p.size - 1].length == 2 && p[p.size - 2].length <= 3 -> p.takeLast(3).joinToString(".")
+            else -> p.takeLast(2).joinToString(".")
+        }
+    }
+
+    private fun sameSite(host: String?) = host != null && pageHost.isNotEmpty() &&
+        baseDomain(host) == baseDomain(pageHost)
+
     private fun setBars(hidden: Boolean) {
         val c = WindowCompat.getInsetsController(window, window.decorView)
         if (hidden) {
@@ -142,6 +155,7 @@ abstract class WebActivity : AppCompatActivity() {
         if (app == null) { finish(); return }
         title = app.name
         startUrl = app.url
+        pageHost = Uri.parse(app.url).host ?: ""
         appFullscreen = app.fullscreen
         AdBlock.load(this)
 
@@ -188,10 +202,14 @@ abstract class WebActivity : AppCompatActivity() {
             builtInZoomControls = true
             displayZoomControls = false
             blockNetworkImage = app.blockImages
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             if (app.desktop) {
                 userAgentString = DESKTOP_UA
                 useWideViewPort = true
                 loadWithOverviewMode = true
+            } else if (app.chromeUA) {
+                // Many sites refuse or break on the "wv" WebView user agent; present as plain Chrome instead.
+                userAgentString = userAgentString.replace("; wv", "").replace(Regex(" Version/[0-9.]+"), "")
             }
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
@@ -218,7 +236,7 @@ abstract class WebActivity : AppCompatActivity() {
                 return true
             }
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
-                if (app.adblock && !r.isForMainFrame && AdBlock.isBlocked(r.url)) {
+                if (app.adblock && !r.isForMainFrame && AdBlock.isBlocked(r.url, sameSite(r.url.host))) {
                     return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                 }
                 return null
@@ -233,6 +251,7 @@ abstract class WebActivity : AppCompatActivity() {
             override fun onPageStarted(v: WebView, u: String?, f: android.graphics.Bitmap?) {
                 errorShown = false
                 errorView.visibility = View.GONE
+                pageHost = Uri.parse(u ?: "").host ?: pageHost
             }
             override fun onPageFinished(v: WebView, u: String?) {
                 swipe.isRefreshing = false

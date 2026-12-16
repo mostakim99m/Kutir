@@ -68,7 +68,7 @@ object AdBlock {
         }
     }
 
-    fun isBlocked(u: Uri): Boolean {
+    fun isBlocked(u: Uri, firstParty: Boolean = false): Boolean {
         val host = u.host?.lowercase() ?: return false
         if (matches(allow, host)) return false
         if (keywords.isNotEmpty()) {
@@ -76,6 +76,7 @@ object AdBlock {
             if (keywords.any { full.contains(it) }) return true
         }
         if (matches(customDomains, host)) return true
+        if (firstParty) return false
         if (useBuiltin && matches(builtin, host)) return true
         return matches(imported, host)
     }

@@ -141,9 +141,10 @@ class MainActivity : AppCompatActivity() {
         val labels = arrayOf(
             "Dark mode", "Block ads", "Desktop site", "Block images (save data)",
             "Keep screen on", "Fullscreen (hide status bar)", "Pull to refresh",
-            "Lock with fingerprint or screen lock"
+            "Lock with fingerprint or screen lock",
+            "Better site compatibility (hide WebView)"
         )
-        val on = booleanArrayOf(a.dark, a.adblock, a.desktop, a.blockImages, a.keepOn, a.fullscreen, a.pullRefresh, a.lock)
+        val on = booleanArrayOf(a.dark, a.adblock, a.desktop, a.blockImages, a.keepOn, a.fullscreen, a.pullRefresh, a.lock, a.chromeUA)
         MaterialAlertDialogBuilder(this)
             .setTitle(a.name)
             .setMultiChoiceItems(labels, on) { _, i, c -> on[i] = c }
@@ -154,7 +155,7 @@ class MainActivity : AppCompatActivity() {
                         Toast.LENGTH_LONG).show()
                 }
                 replace(a, a.copy(dark = on[0], adblock = on[1], desktop = on[2], blockImages = on[3],
-                    keepOn = on[4], fullscreen = on[5], pullRefresh = on[6], lock = on[7]))
+                    keepOn = on[4], fullscreen = on[5], pullRefresh = on[6], lock = on[7], chromeUA = on[8]))
                 applied()
             }
             .setNegativeButton("Cancel", null).show()
