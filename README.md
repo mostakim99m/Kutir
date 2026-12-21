@@ -18,7 +18,7 @@ Turn any website into its own lightweight Android app, with a separate login, ad
 
 ## Install
 
-1. Download the latest `Kutir.apk` from **[Releases](https://github.com/mostakim99m/Kutir/releases/latest)**.
+1. Download the latest `Kutir-x.y.z.apk` from **[Releases](https://github.com/mostakim99m/Kutir/releases/latest)**.
 2. Open it on your phone and allow *Install unknown apps* when asked. New versions install over the old one.
 
 Requires Android 9 or newer.

@@ -76,7 +76,9 @@ jobs:
         run: gradle assembleRelease --no-daemon
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk Kutir.apk
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "Kutir-$VERSION.apk"
+          echo "APK=Kutir-$VERSION.apk" >> $GITHUB_ENV
 
       - name: Remove releases with a broken tag
         env:
@@ -84,6 +86,15 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.tag_name | test("^(v[0-9][0-9.]*|build-[0-9]+)$") | not) | .id' |
             while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
+
+      - name: Remove older files from this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "v$VERSION" --json assets --jq '.assets[].name' 2>/dev/null |
+            while read -r a; do
+              if [ "$a" != "$APK" ]; then gh release delete-asset "v$VERSION" "$a" -y; fi
+            done || true
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
@@ -93,23 +104,13 @@ jobs:
           name: Kutir ${{ env.VERSION }}
           overwrite_files: true
           make_latest: true
-          files: Kutir.apk
+          files: ${{ env.APK }}
           body: |
-            ## Kutir ${{ env.VERSION }}
-
             Turn any website into its own Android app, each with a separate login, ad block and dark mode.
 
-            ### What's inside
-            - Lite apps from any website (up to 30), with the favicon as the app icon
-            - Separate cookies and logins for every app
-            - Toolbar with share, find in page and text size; links to other sites open in your browser
-            - Ad block with a built-in list, hosts-list import and custom rules
-            - Dark mode, desktop site, custom CSS, fullscreen and more per app
+            **${{ env.APK }}** — download it and open it on your phone to install. New versions install over the old one.
 
-            ### Install
-            1. Download **Kutir.apk** below.
-            2. Open it and allow *Install unknown apps* when asked.
-            3. New versions install over the old one. Requires Android 9 or newer.
+            Requires Android 9 or newer.
 
       - name: Keep only the last 5 releases
         env:
