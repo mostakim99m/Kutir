@@ -33,7 +33,9 @@ class VH(v: View) : RecyclerView.ViewHolder(v) {
 
 class MainActivity : AppCompatActivity() {
     private var apps = mutableListOf<LiteApp>()
-    private var shown = listOf<LiteApp>()
+    private var shown = mutableListOf<LiteApp>()
+    private var folder: String? = null   // null = all apps
+    private var iconFor: LiteApp? = null
     private var query = ""
     private var grid = true
     private lateinit var adapter: AppAdapter
@@ -65,7 +67,6 @@ class MainActivity : AppCompatActivity() {
             h.flags?.visibility = if (f.isEmpty()) View.GONE else View.VISIBLE
             h.icon.setImageBitmap(Icons.avatar(this@MainActivity, a, 144))
             h.itemView.setOnClickListener { open(a) }
-            h.itemView.setOnLongClickListener { showMenu(h.more ?: h.icon, a); true }
             h.more?.setOnClickListener { showMenu(it, a) }
         }
     }
@@ -101,6 +102,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         et.doAfterTextChanged { query = it?.toString()?.trim() ?: ""; filter() }
+        dragHelper().attachToRecyclerView(rv)
         handleIntent(intent)
     }
 
@@ -148,11 +150,94 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() { super.onResume(); reload() }
 
     private fun filter() {
-        shown = if (query.isEmpty()) apps else apps.filter {
-            it.name.contains(query, true) || it.url.contains(query, true)
-        }
+        val folders = apps.map { it.folder }.filter { it.isNotBlank() }.distinct().sorted()
+        if (folder != null && folder !in folders) folder = null
+        shown = apps.filter {
+            (folder == null || it.folder == folder) &&
+                (query.isEmpty() || it.name.contains(query, true) || it.url.contains(query, true))
+        }.toMutableList()
         adapter.notifyDataSetChanged()
         empty.visibility = if (apps.isEmpty()) View.VISIBLE else View.GONE
+        showFolders(folders)
+    }
+
+    /** Folder chips: All + every folder in use. Hidden while there are no folders. */
+    private fun showFolders(folders: List<String>) {
+        findViewById<View>(R.id.folders_scroll).visibility = if (folders.isEmpty()) View.GONE else View.VISIBLE
+        val g = findViewById<com.google.android.material.chip.ChipGroup>(R.id.folders)
+        g.setOnCheckedStateChangeListener(null)
+        g.removeAllViews()
+        for (f in listOf<String?>(null) + folders) {
+            val chip = com.google.android.material.chip.Chip(this).apply {
+                setChipDrawable(com.google.android.material.chip.ChipDrawable.createFromAttributes(
+                    context, null, 0, com.google.android.material.R.style.Widget_Material3_Chip_Filter))
+                text = f ?: "All"
+                id = View.generateViewId()
+                tag = f
+                isCheckable = true
+                isChecked = f == folder
+            }
+            g.addView(chip)
+        }
+        g.setOnCheckedStateChangeListener { grp, ids ->
+            folder = ids.firstOrNull()?.let { grp.findViewById<View>(it)?.tag as String? }
+            filter()
+        }
+    }
+
+    /** Long press: drag to move the app; let go without moving to open its menu. */
+    private fun dragHelper() = androidx.recyclerview.widget.ItemTouchHelper(object :
+        androidx.recyclerview.widget.ItemTouchHelper.Callback() {
+        private var moved = false
+        private var held: RecyclerView.ViewHolder? = null
+
+        override fun getMovementFlags(r: RecyclerView, vh: RecyclerView.ViewHolder): Int {
+            val all = androidx.recyclerview.widget.ItemTouchHelper.UP or androidx.recyclerview.widget.ItemTouchHelper.DOWN or
+                androidx.recyclerview.widget.ItemTouchHelper.LEFT or androidx.recyclerview.widget.ItemTouchHelper.RIGHT
+            return makeMovementFlags(all, 0)
+        }
+
+        override fun onMove(r: RecyclerView, a: RecyclerView.ViewHolder, b: RecyclerView.ViewHolder): Boolean {
+            val from = a.bindingAdapterPosition; val to = b.bindingAdapterPosition
+            if (from < 0 || to < 0) return false
+            shown.add(to, shown.removeAt(from))
+            adapter.notifyItemMoved(from, to)
+            moved = true
+            return true
+        }
+
+        override fun onSwiped(vh: RecyclerView.ViewHolder, d: Int) {}
+
+        override fun onSelectedChanged(vh: RecyclerView.ViewHolder?, state: Int) {
+            super.onSelectedChanged(vh, state)
+            if (state == androidx.recyclerview.widget.ItemTouchHelper.ACTION_STATE_DRAG && vh != null) {
+                held = vh; moved = false
+                vh.itemView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                vh.itemView.animate().scaleX(1.06f).scaleY(1.06f).setDuration(120).start()
+            }
+        }
+
+        override fun clearView(r: RecyclerView, vh: RecyclerView.ViewHolder) {
+            super.clearView(r, vh)
+            vh.itemView.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+            if (moved) {
+                saveOrder()
+            } else {
+                val p = vh.bindingAdapterPosition
+                if (p >= 0 && p < shown.size) showMenu((vh as VH).more ?: vh.icon, shown[p])
+            }
+            held = null; moved = false
+        }
+    })
+
+    /** The shown apps (maybe filtered) take their new order inside the full list. */
+    private fun saveOrder() {
+        val slots = shown.map { it.slot }.toSet()
+        val positions = apps.indices.filter { apps[it].slot in slots }
+        val reordered = apps.toMutableList()
+        positions.forEachIndexed { i, pos -> reordered[pos] = shown[i] }
+        apps = reordered
+        Store.save(this, apps)
     }
 
     private fun reload() {
@@ -178,7 +263,9 @@ class MainActivity : AppCompatActivity() {
         m.add(0, 1, 0, "Add to home screen")
         m.add(0, 2, 1, "Edit name or link")
         m.add(0, 3, 2, "App settings")
-        m.add(0, 5, 3, "Delete")
+        m.add(0, 6, 3, if (a.folder.isBlank()) "Move to folder" else "Folder: ${a.folder}")
+        m.add(0, 7, 4, "Change icon")
+        m.add(0, 5, 5, "Delete")
         pm.setOnMenuItemClickListener {
             when (it.itemId) {
                 1 -> pin(a)
@@ -186,10 +273,76 @@ class MainActivity : AppCompatActivity() {
                 3 -> startActivity(Intent(this, AppSettingsActivity::class.java)
                     .putExtra(AppSettingsActivity.EXTRA_SLOT, a.slot))
                 5 -> confirmDelete(a)
+                6 -> folderDialog(a)
+                7 -> iconDialog(a)
             }
             true
         }
         pm.show()
+    }
+
+    private val pickIcon = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        val a = iconFor ?: return@registerForActivityResult
+        iconFor = null
+        if (uri == null) return@registerForActivityResult
+        val bmp = try {
+            contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
+        } catch (_: Exception) { null }
+        if (bmp == null || !Icons.setCustom(this, a.slot, bmp)) {
+            Toast.makeText(this, "Couldn't use this picture", Toast.LENGTH_SHORT).show(); return@registerForActivityResult
+        }
+        adapter.notifyDataSetChanged(); updateShortcut(a)
+    }
+
+    private fun iconDialog(a: LiteApp) {
+        val items = arrayOf("Choose a picture", "Use the site's icon")
+        MaterialAlertDialogBuilder(this).setTitle("Icon of ${a.name}")
+            .setItems(items) { _, i ->
+                if (i == 0) { iconFor = a; pickIcon.launch("image/*") }
+                else {
+                    Icons.delete(this, a.slot); tried.remove(a.slot)
+                    Icons.fetch(this, a) { adapter.notifyDataSetChanged(); updateShortcut(a) }
+                    adapter.notifyDataSetChanged()
+                }
+            }.show()
+    }
+
+    private fun folderDialog(a: LiteApp) {
+        val folders = apps.map { it.folder }.filter { it.isNotBlank() }.distinct().sorted()
+        val items = (folders + listOf("New folder…") + if (a.folder.isNotBlank()) listOf("Remove from folder") else emptyList()).toTypedArray()
+        MaterialAlertDialogBuilder(this).setTitle("Move ${a.name} to")
+            .setItems(items) { _, i ->
+                when {
+                    i < folders.size -> replace(a, a.copy(folder = folders[i]))
+                    i == folders.size -> newFolder(a)
+                    else -> replace(a, a.copy(folder = ""))
+                }
+            }.show()
+    }
+
+    private fun newFolder(a: LiteApp) {
+        val box = layoutInflater.inflate(R.layout.view_text_box, null) as com.google.android.material.textfield.TextInputLayout
+        box.hint = "Folder name"
+        val et = box.findViewById<EditText>(R.id.text).apply { isSingleLine = true; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS }
+        val pad = (24 * resources.displayMetrics.density).toInt()
+        val wrap = android.widget.FrameLayout(this).apply { setPadding(pad, pad / 3, pad, 0); addView(box) }
+        MaterialAlertDialogBuilder(this).setTitle("New folder").setView(wrap)
+            .setPositiveButton("Create") { _, _ ->
+                val n = et.text.toString().trim()
+                if (n.isNotEmpty()) replace(a, a.copy(folder = n.take(24)))
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    /** Pinned home-screen shortcuts follow name and icon changes. */
+    private fun updateShortcut(a: LiteApp) {
+        val cur = apps.firstOrNull { it.slot == a.slot } ?: a
+        try {
+            ShortcutManagerCompat.updateShortcuts(this, listOf(ShortcutInfoCompat.Builder(this, "kutir_slot_${cur.slot}")
+                .setShortLabel(cur.name)
+                .setIcon(IconCompat.createWithBitmap(Icons.avatar(this, cur, 192, true)))
+                .setIntent(Links.appIntent(this, cur.slot)).build()))
+        } catch (_: Exception) {}
     }
 
     private fun confirmDelete(a: LiteApp) {
@@ -238,6 +391,7 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     if (existing.url != u) { Icons.delete(this, slot); tried.remove(slot) }
                     replace(existing, existing.copy(name = n, url = u))
+                    updateShortcut(existing.copy(name = n, url = u))
                     Toast.makeText(this, "Applies next time you open the app", Toast.LENGTH_SHORT).show()
                 }
             }

@@ -77,6 +77,9 @@ abstract class WebActivity : AppCompatActivity() {
     private val barButtons = mutableListOf<ImageButton>()
     private var barColor: Int? = null
     private var barLine: View? = null
+    private var barHidden = false
+    private var barAnim: android.animation.ValueAnimator? = null
+    private var scrollAcc = 0
     private var barBg = 0
     private var barFg = 0
     private var barFg2 = 0
@@ -205,11 +208,20 @@ abstract class WebActivity : AppCompatActivity() {
         bar = buildBar()
         bar.visibility = if (showBar()) View.VISIBLE else View.GONE
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        root.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(52)))
         barLine = View(this).apply { visibility = bar.visibility }
         root.addView(barLine, LinearLayout.LayoutParams(MATCH_PARENT, maxOf(1, dp(1) / 2 + 1)))
         root.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         paintBar(bar, barBg, barFg, barFg2)
+        if (app.autoHideBar) {
+            web.setOnScrollChangeListener { _, _, y, _, oldY ->
+                if (!showBar() || barFind.visibility == View.VISIBLE || customView != null) return@setOnScrollChangeListener
+                val dy = y - oldY
+                scrollAcc = if ((dy > 0) == (scrollAcc > 0)) scrollAcc + dy else dy
+                if (!barHidden && scrollAcc > dp(28) && y > dp(52)) setBarShown(false)
+                else if (barHidden && (scrollAcc < -dp(28) || y <= 0)) setBarShown(true)
+            }
+        }
         setContentView(root)
 
         if (app.lock) {
@@ -297,6 +309,7 @@ abstract class WebActivity : AppCompatActivity() {
             }
             override fun onPageStarted(v: WebView, u: String?, f: android.graphics.Bitmap?) {
                 hostView.text = Uri.parse(u ?: "").host?.removePrefix("www.") ?: ""
+                if (barHidden) setBarShown(true)
                 // The error view stays up until a real page is visible (see showPageIfOk), so it doesn't flash.
                 errorShown = false
                 pageHost = Uri.parse(u ?: "").host ?: pageHost
@@ -311,6 +324,8 @@ abstract class WebActivity : AppCompatActivity() {
                 if (errorShown) return
                 if (app.adblock) v.evaluateJavascript(AdBlock.COSMETIC_JS, null)
                 if (cssJs != null) v.evaluateJavascript(cssJs, null)
+                if (app.js.isNotBlank()) v.evaluateJavascript(
+                    "(function(){try{\n" + app.js + "\n}catch(e){console.error('Kutir user script: '+e)}})()", null)
                 if (app.siteColor) v.evaluateJavascript(SITE_COLOR_JS) { applySiteColor(it) }
             }
         }
@@ -398,6 +413,29 @@ abstract class WebActivity : AppCompatActivity() {
 
     private fun showBar() = app.toolbar && !app.fullscreen
 
+    /** Slides the toolbar away (or back); the page grows into the space like in a browser. */
+    private fun setBarShown(show: Boolean) {
+        if (!::bar.isInitialized || bar.visibility != View.VISIBLE) return
+        if (barHidden == !show && barAnim == null) return
+        barHidden = !show; scrollAcc = 0
+        barAnim?.cancel()
+        val lp = bar.layoutParams
+        val from = lp.height.coerceAtLeast(0)
+        val to = if (show) dp(52) else 0
+        barAnim = android.animation.ValueAnimator.ofInt(from, to).apply {
+            duration = 160
+            addUpdateListener {
+                lp.height = it.animatedValue as Int
+                bar.layoutParams = lp
+                barLine?.visibility = if (lp.height == 0) View.GONE else View.VISIBLE
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: android.animation.Animator) { barAnim = null }
+            })
+            start()
+        }
+    }
+
     private fun showPageIfOk() {
         if (errorShown) return
         errorView.visibility = View.GONE
@@ -474,10 +512,10 @@ abstract class WebActivity : AppCompatActivity() {
 
         val b = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            minimumHeight = dp(52)
             gravity = Gravity.CENTER_VERTICAL
             addView(barMain, LinearLayout.LayoutParams(MATCH_PARENT, dp(52)))
             addView(barFind, LinearLayout.LayoutParams(MATCH_PARENT, dp(52)))
+            clipChildren = true
         }
         paintBar(b, surface, onSurface, variant)
         return b
@@ -553,6 +591,7 @@ abstract class WebActivity : AppCompatActivity() {
     }
 
     private fun openFind() {
+        if (barHidden) setBarShown(true)
         barMain.visibility = View.GONE; barFind.visibility = View.VISIBLE
         findInput.requestFocus()
         (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)

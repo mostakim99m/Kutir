@@ -95,6 +95,7 @@ class SettingsActivity : AppCompatActivity() {
         ui.switch("Block ads", null, s.defaults.adblock) { v -> d { it.copy(adblock = v) } }
         ui.switch("Dark mode", null, s.defaults.dark) { v -> d { it.copy(dark = v) } }
         ui.switch("Toolbar", null, s.defaults.toolbar) { v -> d { it.copy(toolbar = v) } }
+        ui.switch("Hide toolbar while scrolling", null, s.defaults.autoHideBar) { v -> d { it.copy(autoHideBar = v) } }
         ui.switch("Site colour", null, s.defaults.siteColor) { v -> d { it.copy(siteColor = v) } }
         ui.switch("Open other sites in browser", null, s.defaults.externalLinks) { v -> d { it.copy(externalLinks = v) } }
         ui.switch("Open as Chrome", null, s.defaults.chromeUA) { v -> d { it.copy(chromeUA = v) } }
@@ -106,7 +107,7 @@ class SettingsActivity : AppCompatActivity() {
                 .setPositiveButton("Apply") { _, _ ->
                     val x = s.defaults
                     Store.save(this, Store.load(this).map {
-                        it.copy(adblock = x.adblock, dark = x.dark, toolbar = x.toolbar, siteColor = x.siteColor,
+                        it.copy(adblock = x.adblock, dark = x.dark, toolbar = x.toolbar, autoHideBar = x.autoHideBar, siteColor = x.siteColor,
                             externalLinks = x.externalLinks, chromeUA = x.chromeUA, desktop = x.desktop,
                             pullRefresh = x.pullRefresh)
                     })

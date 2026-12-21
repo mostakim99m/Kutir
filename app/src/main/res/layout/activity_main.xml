@@ -44,6 +44,17 @@
                 android:contentDescription="Settings" android:src="@drawable/ic_settings" />
         </LinearLayout>
 
+        <HorizontalScrollView
+            android:id="@+id/folders_scroll"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:scrollbars="none" android:visibility="gone"
+            android:paddingStart="16dp" android:paddingEnd="16dp" android:clipToPadding="false">
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/folders"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                app:singleLine="true" app:singleSelection="true" app:selectionRequired="true" />
+        </HorizontalScrollView>
+
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/search_box"
             style="?attr/textInputOutlinedStyle"

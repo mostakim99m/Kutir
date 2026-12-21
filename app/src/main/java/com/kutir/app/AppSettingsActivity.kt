@@ -62,6 +62,8 @@ class AppSettingsActivity : AppCompatActivity() {
         section("Appearance")
         switch("Dark mode", "Darken sites that have no dark theme", app.dark) { app = app.copy(dark = it); true }
         switch("Toolbar", "Title, reload and menu at the top", app.toolbar) { app = app.copy(toolbar = it); true }
+        switch("Hide toolbar while scrolling", "It slides away as you read and comes back when you scroll up",
+            app.autoHideBar) { app = app.copy(autoHideBar = it); true }
         switch("Site colour", "Colour the status bar and toolbar like the site", app.siteColor) { app = app.copy(siteColor = it); true }
         switch("Fullscreen", "Hide the status bar and toolbar", app.fullscreen) { app = app.copy(fullscreen = it); true }
         textSize()
@@ -108,10 +110,20 @@ class AppSettingsActivity : AppCompatActivity() {
         }
         col.addView(cssBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
 
+        val jsBox = layoutInflater.inflate(R.layout.view_text_box, col, false) as TextInputLayout
+        jsBox.hint = "User script (JavaScript)"
+        jsBox.helperText = "Runs on every page of this app after it loads"
+        val js = jsBox.findViewById<TextInputEditText>(R.id.text).apply {
+            setText(app.js); minLines = 3; gravity = Gravity.TOP or Gravity.START
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            typeface = android.graphics.Typeface.MONOSPACE; textSize = 13f
+        }
+        col.addView(jsBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(16) })
+
         col.addView(MaterialButton(this).apply {
             text = "Save"
             setOnClickListener {
-                app = app.copy(css = css.text?.toString() ?: "")
+                app = app.copy(css = css.text?.toString() ?: "", js = js.text?.toString() ?: "")
                 Store.update(context, app)
                 Toast.makeText(context, "Saved. Applies next time you open ${app.name}", Toast.LENGTH_SHORT).show()
                 finish()

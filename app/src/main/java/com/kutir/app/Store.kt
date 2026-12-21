@@ -22,14 +22,17 @@ data class LiteApp(
     val toolbar: Boolean = true,
     val externalLinks: Boolean = true,
     val siteColor: Boolean = true,
-    val textZoom: Int = 100
+    val textZoom: Int = 100,
+    val autoHideBar: Boolean = true,
+    val js: String = "",
+    val folder: String = ""
 ) {
     fun toJson(): JSONObject = JSONObject().put("name", name).put("url", url).put("slot", slot)
         .put("dark", dark).put("adblock", adblock).put("desktop", desktop).put("css", css)
         .put("blockImages", blockImages).put("keepOn", keepOn).put("fullscreen", fullscreen)
         .put("pullRefresh", pullRefresh).put("lock", lock).put("chromeUA", chromeUA)
         .put("toolbar", toolbar).put("externalLinks", externalLinks).put("siteColor", siteColor)
-        .put("textZoom", textZoom)
+        .put("textZoom", textZoom).put("autoHideBar", autoHideBar).put("js", js).put("folder", folder)
 
     companion object {
         fun fromJson(o: JSONObject) = LiteApp(
@@ -40,7 +43,8 @@ data class LiteApp(
             o.optBoolean("fullscreen", false), o.optBoolean("pullRefresh", true),
             o.optBoolean("lock", false), o.optBoolean("chromeUA", true),
             o.optBoolean("toolbar", true), o.optBoolean("externalLinks", true),
-            o.optBoolean("siteColor", true), o.optInt("textZoom", 100).coerceIn(50, 200)
+            o.optBoolean("siteColor", true), o.optInt("textZoom", 100).coerceIn(50, 200),
+            o.optBoolean("autoHideBar", true), o.optString("js", ""), o.optString("folder", "")
         )
     }
 }
@@ -90,7 +94,7 @@ object Store {
 
     /** A new app with the user's default settings. */
     fun newApp(c: Context, name: String, url: String, slot: Int) =
-        settings(c).defaults.copy(name = name, url = url, slot = slot, css = "")
+        settings(c).defaults.copy(name = name, url = url, slot = slot, css = "", js = "", folder = "")
 
     fun find(c: Context, slot: Int) = load(c).firstOrNull { it.slot == slot }
     fun freeSlot(list: List<LiteApp>) = (0 until MAX).firstOrNull { s -> list.none { it.slot == s } }
