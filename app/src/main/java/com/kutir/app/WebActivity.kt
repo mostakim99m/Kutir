@@ -76,6 +76,10 @@ abstract class WebActivity : AppCompatActivity() {
     private lateinit var findCount: TextView
     private val barButtons = mutableListOf<ImageButton>()
     private var barColor: Int? = null
+    private var barLine: View? = null
+    private var barBg = 0
+    private var barFg = 0
+    private var barFg2 = 0
 
     private val picker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val res = WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data)
@@ -114,7 +118,7 @@ abstract class WebActivity : AppCompatActivity() {
         }
         val retry = MaterialButton(this).apply {
             text = "Retry"
-            setOnClickListener { errorShown = false; box.visibility = View.GONE; web.reload() }
+            setOnClickListener { web.reload() }
         }
         box.addView(title, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         box.addView(msg, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(8) })
@@ -141,6 +145,7 @@ abstract class WebActivity : AppCompatActivity() {
         view.setBackgroundColor(Color.BLACK)
         (window.decorView as FrameLayout).addView(view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         bar.visibility = View.GONE
+        barLine?.visibility = View.GONE
         setBars(true)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
     }
@@ -153,6 +158,7 @@ abstract class WebActivity : AppCompatActivity() {
         customCb = null
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         bar.visibility = if (showBar()) View.VISIBLE else View.GONE
+        barLine?.visibility = bar.visibility
         setBars(appFullscreen)
     }
 
@@ -184,7 +190,13 @@ abstract class WebActivity : AppCompatActivity() {
             isEnabled = app.pullRefresh
             setOnRefreshListener { web.reload() }
         }
-        progress = LinearProgressIndicator(this).apply { visibility = View.GONE }
+        progress = LinearProgressIndicator(this).apply {
+            visibility = View.GONE
+            trackStopIndicatorSize = 0      // Material 3 draws a dot at the end of the track by default
+            indicatorTrackGapSize = 0
+            trackColor = Color.TRANSPARENT
+            trackThickness = dp(3)
+        }
         val frame = FrameLayout(this)
         frame.addView(swipe, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         errorView = buildErrorView()
@@ -194,7 +206,10 @@ abstract class WebActivity : AppCompatActivity() {
         bar.visibility = if (showBar()) View.VISIBLE else View.GONE
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        barLine = View(this).apply { visibility = bar.visibility }
+        root.addView(barLine, LinearLayout.LayoutParams(MATCH_PARENT, maxOf(1, dp(1) / 2 + 1)))
         root.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        paintBar(bar, barBg, barFg, barFg2)
         setContentView(root)
 
         if (app.lock) {
@@ -276,20 +291,24 @@ abstract class WebActivity : AppCompatActivity() {
                 if (r.isForMainFrame) {
                     errorShown = true
                     swipe.isRefreshing = false
+                    web.visibility = View.INVISIBLE
                     errorView.visibility = View.VISIBLE
                 }
             }
             override fun onPageStarted(v: WebView, u: String?, f: android.graphics.Bitmap?) {
                 hostView.text = Uri.parse(u ?: "").host?.removePrefix("www.") ?: ""
+                // The error view stays up until a real page is visible (see showPageIfOk), so it doesn't flash.
                 errorShown = false
-                errorView.visibility = View.GONE
                 pageHost = Uri.parse(u ?: "").host ?: pageHost
             }
             override fun onPageCommitVisible(v: WebView, u: String?) {
+                showPageIfOk()
                 if (app.adblock) v.evaluateJavascript(AdBlock.COSMETIC_JS, null)
             }
             override fun onPageFinished(v: WebView, u: String?) {
                 swipe.isRefreshing = false
+                showPageIfOk()
+                if (errorShown) return
                 if (app.adblock) v.evaluateJavascript(AdBlock.COSMETIC_JS, null)
                 if (cssJs != null) v.evaluateJavascript(cssJs, null)
                 if (app.siteColor) v.evaluateJavascript(SITE_COLOR_JS) { applySiteColor(it) }
@@ -297,7 +316,7 @@ abstract class WebActivity : AppCompatActivity() {
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onReceivedTitle(v: WebView?, t: String?) {
-                titleView.text = if (t.isNullOrBlank() || t.startsWith("http")) app.name else t
+                titleView.text = if (errorShown || t.isNullOrBlank() || t.startsWith("http")) app.name else t
             }
             override fun onProgressChanged(v: WebView?, p: Int) {
                 progress.setProgressCompat(p, true)
@@ -369,6 +388,12 @@ abstract class WebActivity : AppCompatActivity() {
     }
 
     private fun showBar() = app.toolbar && !app.fullscreen
+
+    private fun showPageIfOk() {
+        if (errorShown) return
+        errorView.visibility = View.GONE
+        web.visibility = View.VISIBLE
+    }
 
     /** A link from another app (or a shortcut) reached this already-open app. */
     override fun onNewIntent(i: Intent) {
@@ -450,7 +475,10 @@ abstract class WebActivity : AppCompatActivity() {
     }
 
     private fun paintBar(b: View, bg: Int, fg: Int, fg2: Int) {
+        barBg = bg; barFg = fg; barFg2 = fg2
         b.setBackgroundColor(bg)
+        barLine?.setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(fg, 0x33))
+        b.elevation = dp(3).toFloat()
         titleView.setTextColor(fg); hostView.setTextColor(fg2)
         findInput.setTextColor(fg); findInput.setHintTextColor(fg2); findCount.setTextColor(fg2)
         for (x in barButtons) x.setColorFilter(fg)
