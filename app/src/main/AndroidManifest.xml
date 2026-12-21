@@ -1,37 +1,144 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission
-        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="28" />
-
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application
-        android:allowBackup="true"
+        android:label="Kutir"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="@string/app_name"
-        android:supportsRtl="true"
-        android:theme="@style/Theme.LiteBox"
+        android:theme="@style/Theme.Kutir"
         android:usesCleartextTraffic="true">
-
-        <activity
-            android:name=".MainActivity"
-            android:exported="true">
+        <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <!-- Each web app opens as its own entry in Recents -->
-        <activity
-            android:name=".WebAppActivity"
-            android:exported="false"
-            android:documentLaunchMode="intoExisting"
-            android:hardwareAccelerated="true"
-            android:windowSoftInputMode="adjustResize"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode" />
+        <activity android:name=".SettingsActivity" android:exported="false" />
+        <activity android:name=".Web0" android:exported="true" android:process=":s0"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web1" android:exported="true" android:process=":s1"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web2" android:exported="true" android:process=":s2"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web3" android:exported="true" android:process=":s3"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web4" android:exported="true" android:process=":s4"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web5" android:exported="true" android:process=":s5"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web6" android:exported="true" android:process=":s6"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web7" android:exported="true" android:process=":s7"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web8" android:exported="true" android:process=":s8"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web9" android:exported="true" android:process=":s9"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web10" android:exported="true" android:process=":s10"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web11" android:exported="true" android:process=":s11"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web12" android:exported="true" android:process=":s12"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web13" android:exported="true" android:process=":s13"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web14" android:exported="true" android:process=":s14"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web15" android:exported="true" android:process=":s15"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web16" android:exported="true" android:process=":s16"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web17" android:exported="true" android:process=":s17"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web18" android:exported="true" android:process=":s18"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web19" android:exported="true" android:process=":s19"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web20" android:exported="true" android:process=":s20"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web21" android:exported="true" android:process=":s21"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web22" android:exported="true" android:process=":s22"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web23" android:exported="true" android:process=":s23"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web24" android:exported="true" android:process=":s24"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web25" android:exported="true" android:process=":s25"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web26" android:exported="true" android:process=":s26"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web27" android:exported="true" android:process=":s27"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web28" android:exported="true" android:process=":s28"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
+        <activity android:name=".Web29" android:exported="true" android:process=":s29"
+            android:label="Kutir"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:documentLaunchMode="intoExisting" />
     </application>
 </manifest>

@@ -1,7 +1,9 @@
 package com.kutir.app
 
 import android.Manifest
+import android.app.ActivityManager
 import android.app.DownloadManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
@@ -154,6 +156,8 @@ abstract class WebActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         if (app == null) { finish(); return }
         title = app.name
+        @Suppress("DEPRECATION")
+        setTaskDescription(ActivityManager.TaskDescription(app.name, Icons.avatar(this, app, 192, true)))
         startUrl = app.url
         pageHost = Uri.parse(app.url).host ?: ""
         appFullscreen = app.fullscreen
@@ -162,7 +166,8 @@ abstract class WebActivity : AppCompatActivity() {
         try { WebView.setDataDirectorySuffix("s$slot") } catch (_: Exception) {}
         web = WebView(this)
         swipe = SwipeRefreshLayout(this).apply {
-            addView(web)
+            // Must be MATCH_PARENT: with the default WRAP_CONTENT, pages see 100vh as 0 and render blank.
+            addView(web, MATCH_PARENT, MATCH_PARENT)
             isEnabled = app.pullRefresh
             setOnRefreshListener { web.reload() }
         }
@@ -232,7 +237,7 @@ abstract class WebActivity : AppCompatActivity() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 val u = r.url
                 if (u.scheme == "http" || u.scheme == "https") return false
-                try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (_: Exception) {}
+                openExternal(v, u)
                 return true
             }
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
@@ -253,8 +258,12 @@ abstract class WebActivity : AppCompatActivity() {
                 errorView.visibility = View.GONE
                 pageHost = Uri.parse(u ?: "").host ?: pageHost
             }
+            override fun onPageCommitVisible(v: WebView, u: String?) {
+                if (app.adblock) v.evaluateJavascript(AdBlock.COSMETIC_JS, null)
+            }
             override fun onPageFinished(v: WebView, u: String?) {
                 swipe.isRefreshing = false
+                if (app.adblock) v.evaluateJavascript(AdBlock.COSMETIC_JS, null)
                 if (cssJs != null) v.evaluateJavascript(cssJs, null)
             }
         }
@@ -299,6 +308,7 @@ abstract class WebActivity : AppCompatActivity() {
         web.setDownloadListener { dl, ua, cd, mime, _ ->
             val req = DownloadManager.Request(Uri.parse(dl))
                 .setMimeType(mime).addRequestHeader("User-Agent", ua)
+                .apply { CookieManager.getInstance().getCookie(dl)?.let { addRequestHeader("Cookie", it) } }
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalPublicDir(
                     Environment.DIRECTORY_DOWNLOADS, URLUtil.guessFileName(dl, cd, mime))
@@ -307,6 +317,24 @@ abstract class WebActivity : AppCompatActivity() {
         }
 
         if (savedInstanceState == null) web.loadUrl(app.url) else web.restoreState(savedInstanceState)
+    }
+
+    /** Non-web links: tel:, mailto:, market:, and intent:// with its browser fallback. */
+    private fun openExternal(v: WebView, u: Uri) {
+        try {
+            if (u.scheme == "intent") {
+                val i = Intent.parseUri(u.toString(), Intent.URI_INTENT_SCHEME).apply {
+                    addCategory(Intent.CATEGORY_BROWSABLE); component = null; selector = null
+                }
+                try { startActivity(i) } catch (_: ActivityNotFoundException) {
+                    i.getStringExtra("browser_fallback_url")?.let { v.loadUrl(it) }
+                }
+            } else {
+                startActivity(Intent(Intent.ACTION_VIEW, u))
+            }
+        } catch (_: Exception) {
+            Toast.makeText(this, "No app found to open this link", Toast.LENGTH_SHORT).show()
+        }
     }
 
     override fun onStart() { super.onStart(); guard?.onStart() }
@@ -335,8 +363,32 @@ class Web6 : WebActivity() { override val slot = 6 }
 class Web7 : WebActivity() { override val slot = 7 }
 class Web8 : WebActivity() { override val slot = 8 }
 class Web9 : WebActivity() { override val slot = 9 }
+class Web10 : WebActivity() { override val slot = 10 }
+class Web11 : WebActivity() { override val slot = 11 }
+class Web12 : WebActivity() { override val slot = 12 }
+class Web13 : WebActivity() { override val slot = 13 }
+class Web14 : WebActivity() { override val slot = 14 }
+class Web15 : WebActivity() { override val slot = 15 }
+class Web16 : WebActivity() { override val slot = 16 }
+class Web17 : WebActivity() { override val slot = 17 }
+class Web18 : WebActivity() { override val slot = 18 }
+class Web19 : WebActivity() { override val slot = 19 }
+class Web20 : WebActivity() { override val slot = 20 }
+class Web21 : WebActivity() { override val slot = 21 }
+class Web22 : WebActivity() { override val slot = 22 }
+class Web23 : WebActivity() { override val slot = 23 }
+class Web24 : WebActivity() { override val slot = 24 }
+class Web25 : WebActivity() { override val slot = 25 }
+class Web26 : WebActivity() { override val slot = 26 }
+class Web27 : WebActivity() { override val slot = 27 }
+class Web28 : WebActivity() { override val slot = 28 }
+class Web29 : WebActivity() { override val slot = 29 }
 
 val WEB_CLASSES: Array<Class<*>> = arrayOf(
     Web0::class.java, Web1::class.java, Web2::class.java, Web3::class.java, Web4::class.java,
-    Web5::class.java, Web6::class.java, Web7::class.java, Web8::class.java, Web9::class.java
+    Web5::class.java, Web6::class.java, Web7::class.java, Web8::class.java, Web9::class.java,
+    Web10::class.java, Web11::class.java, Web12::class.java, Web13::class.java, Web14::class.java,
+    Web15::class.java, Web16::class.java, Web17::class.java, Web18::class.java, Web19::class.java,
+    Web20::class.java, Web21::class.java, Web22::class.java, Web23::class.java, Web24::class.java,
+    Web25::class.java, Web26::class.java, Web27::class.java, Web28::class.java, Web29::class.java
 )

@@ -31,6 +31,13 @@ object AdBlock {
     private var allow = HashSet<String>()
     private var keywords = ArrayList<String>()
 
+    /** Hides ad boxes that stay empty after their network requests are blocked. */
+    const val COSMETIC_JS = "(function(){if(document.getElementById('kutir-adhide'))return;" +
+        "var s=document.createElement('style');s.id='kutir-adhide';" +
+        "s.textContent='ins.adsbygoogle,.adsbygoogle,[id^=\\'google_ads_\\'],[id^=\\'div-gpt-ad\\'],[data-ad-slot],[data-ad-client],' +" +
+        "'iframe[src*=\\'doubleclick.net\\'],iframe[src*=\\'googlesyndication\\']{display:none!important}';" +
+        "(document.head||document.documentElement).appendChild(s);})()"
+
     fun listFile(c: Context) = File(c.filesDir, "blocklist.txt")
 
     fun load(c: Context) {

@@ -1,21 +1,26 @@
-# LiteBox
+# Kutir
 
-Turn any website into a lightweight Android app (Hermit-style).
+Turn any website into its own lightweight Android app, with a separate login, ad block and dark mode for each one.
 
 ## Features
-- Add any website as an app, with favicon icon
-- Home-screen shortcuts, each opens as its own entry in Recents
-- Per-app settings: desktop site, force dark, data saver, fullscreen, keep screen on, JavaScript
-- Pull-to-refresh, progress bar, offline error page with Retry
-- File upload, file download, fullscreen video, tel:/mailto:/intent: links
-- Material 3 UI with dynamic colors and dark mode
 
-## Build
-Push to `main`. GitHub Actions builds the APK and publishes it under **Releases**.
+- **Lite apps** from any website (up to 30), with the site's icon, a home-screen shortcut and its own entry in Recents.
+- **Separate logins:** every app runs in its own sandbox, so cookies never mix and two accounts of the same site can sit side by side.
+- **Ad block** with a built-in list, downloadable hosts lists, custom rules and an allow list.
+- **Per app:** dark mode, desktop site, data saver, fullscreen, keep screen on, pull to refresh, custom CSS and fingerprint lock.
+- Camera, microphone and location for sites that need them; file upload and download; full-screen video.
 
-## Own signing key (optional, recommended)
-1. `keytool -genkeypair -v -keystore release.jks -alias litebox -keyalg RSA -keysize 2048 -validity 10000`
-2. `base64 -w0 release.jks` -> save as repo secret `KEYSTORE_BASE64`
-3. Add secrets: `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`
+## Install
 
-Without these, the APK is signed with a throw-away debug key (installs fine, but updates over an older build may need uninstall first).
+1. Download the latest `Kutir.apk` from **[Releases](https://github.com/mostakim99m/Kutir/releases/latest)**.
+2. Open it on your phone and allow *Install unknown apps* when asked. New versions install over the old one.
+
+Requires Android 9 or newer.
+
+## Building
+
+Every push to `main` builds the APK with GitHub Actions and publishes it under Releases (the last 5 are kept). You can also upload a `.zip` of the updated project to the repo root (**Add file › Upload files**): it is unpacked, built and released automatically.
+
+---
+
+Developed by **Mostakim Alam**

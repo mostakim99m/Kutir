@@ -32,7 +32,7 @@ data class Settings(
 
 /** Shared by all processes through plain files (each Lite App runs in its own process). */
 object Store {
-    const val MAX = 10
+    const val MAX = 30
     private fun file(c: Context) = File(c.filesDir, "apps.json")
     private fun settingsFile(c: Context) = File(c.filesDir, "settings.json")
 

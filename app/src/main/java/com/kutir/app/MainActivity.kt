@@ -142,7 +142,7 @@ class MainActivity : AppCompatActivity() {
             "Dark mode", "Block ads", "Desktop site", "Block images (save data)",
             "Keep screen on", "Fullscreen (hide status bar)", "Pull to refresh",
             "Lock with fingerprint or screen lock",
-            "Better site compatibility (hide WebView)"
+            "Open as Chrome (for sites that block in-app browsers)"
         )
         val on = booleanArrayOf(a.dark, a.adblock, a.desktop, a.blockImages, a.keepOn, a.fullscreen, a.pullRefresh, a.lock, a.chromeUA)
         MaterialAlertDialogBuilder(this)

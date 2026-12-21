@@ -35,6 +35,8 @@ class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
+        findViewById<android.widget.TextView>(R.id.tv_version).text =
+            "Kutir " + packageManager.getPackageInfo(packageName, 0).versionName
         val s = Store.settings(this)
         val sw = findViewById<CompoundButton>(R.id.sw_builtin)
         val swLock = findViewById<CompoundButton>(R.id.sw_lock)
