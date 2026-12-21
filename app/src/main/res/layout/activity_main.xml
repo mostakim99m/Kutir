@@ -11,8 +11,8 @@
         <LinearLayout
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical"
-            android:paddingStart="24dp" android:paddingEnd="12dp"
-            android:paddingTop="28dp" android:paddingBottom="12dp">
+            android:paddingStart="24dp" android:paddingEnd="8dp"
+            android:paddingTop="28dp" android:paddingBottom="8dp">
             <LinearLayout
                 android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                 android:orientation="vertical">
@@ -27,24 +27,50 @@
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:textAppearance="?attr/textAppearanceBodyMedium" />
             </LinearLayout>
-            <Button
+            <ImageButton
+                android:id="@+id/btn_search"
+                android:layout_width="44dp" android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Search" android:src="@drawable/ic_search" />
+            <ImageButton
+                android:id="@+id/btn_view"
+                android:layout_width="44dp" android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Grid or list" android:src="@drawable/ic_list" />
+            <ImageButton
                 android:id="@+id/btn_settings"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="Settings" />
+                android:layout_width="44dp" android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Settings" android:src="@drawable/ic_settings" />
         </LinearLayout>
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/search_box"
+            style="?attr/textInputOutlinedStyle"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginStart="16dp" android:layout_marginEnd="16dp" android:layout_marginBottom="8dp"
+            android:visibility="gone"
+            android:hint="Search apps"
+            app:startIconDrawable="@drawable/ic_search"
+            app:endIconMode="clear_text">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/et_search"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:inputType="text" android:maxLines="1" android:imeOptions="actionSearch" />
+        </com.google.android.material.textfield.TextInputLayout>
 
         <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/list"
                 android:layout_width="match_parent" android:layout_height="match_parent"
                 android:clipToPadding="false"
-                android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingBottom="96dp" />
+                android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingBottom="96dp" />
             <TextView
                 android:id="@+id/empty"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_gravity="center" android:gravity="center" android:visibility="gone"
-                android:text="No apps yet.\nTap Add app to create your first one."
+                android:padding="32dp"
+                android:text="No apps yet.\nTap Add app, or share a link to Kutir from any app."
                 android:textColor="?attr/colorOnSurfaceVariant"
                 android:textAppearance="?attr/textAppearanceBodyLarge" />
         </FrameLayout>

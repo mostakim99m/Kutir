@@ -32,6 +32,24 @@ class SettingsActivity : AppCompatActivity() {
     private fun urlsOf(et: EditText) =
         et.text.toString().lines().map { it.trim() }.filter { it.startsWith("http") }.distinct()
 
+    private val backupLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            contentResolver.openOutputStream(uri)?.use { it.write(Backup.export(this).toByteArray()) }
+            toast("Backup saved")
+        } catch (e: Exception) { toast("Backup failed") }
+    }
+
+    private val restoreLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val text = try { contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } } catch (_: Exception) { null }
+        val n = text?.let { Backup.import(this, it) } ?: -1
+        if (n < 0) toast("This is not a Kutir backup")
+        else { toast("Restored $n app(s)"); finish() }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
@@ -86,14 +104,18 @@ class SettingsActivity : AppCompatActivity() {
                 }
                 .setNegativeButton("Cancel", null).show()
         }
+        findViewById<View>(R.id.btn_backup).setOnClickListener { backupLauncher.launch("kutir-backup.json") }
+        findViewById<View>(R.id.btn_restore).setOnClickListener {
+            restoreLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+        }
         findViewById<View>(R.id.btn_save).setOnClickListener {
             if (swLock.isChecked && !Lock.available(this)) {
                 toast("Set up a fingerprint or screen lock in phone settings first")
                 return@setOnClickListener
             }
             val urls = urlsOf(etUrl).ifEmpty { listOf(DEFAULT_LIST_URL) }
-            Store.saveSettings(this, Settings(sw.isChecked, urls.joinToString("\n"),
-                etRules.text.toString(), swLock.isChecked))
+            Store.saveSettings(this, Store.settings(this).copy(builtin = sw.isChecked,
+                listUrl = urls.joinToString("\n"), rules = etRules.text.toString(), lockMain = swLock.isChecked))
             toast("Saved. Applies next time you open an app")
             finish()
         }

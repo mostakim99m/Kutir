@@ -17,7 +17,9 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.webkit.*
+import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -35,6 +37,11 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+
+/** The site's theme-color, else the page background (returned as a CSS colour string). */
+private const val SITE_COLOR_JS = "(function(){var m=document.querySelector('meta[name=\\\"theme-color\\\"]');" +
+    "if(m&&m.content)return m.content;var b=document.body?getComputedStyle(document.body).backgroundColor:'';" +
+    "if(!b||b.indexOf('rgba(0, 0, 0, 0)')==0)b=getComputedStyle(document.documentElement).backgroundColor;return b||'';})()"
 
 private const val DESKTOP_UA =
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
@@ -59,6 +66,16 @@ abstract class WebActivity : AppCompatActivity() {
     private var appFullscreen = false
     private var pendingPerm: PermissionRequest? = null
     private var pendingGeo: Pair<String, GeolocationPermissions.Callback>? = null
+    private lateinit var app: LiteApp
+    private lateinit var bar: LinearLayout
+    private lateinit var barMain: LinearLayout
+    private lateinit var barFind: LinearLayout
+    private lateinit var titleView: TextView
+    private lateinit var hostView: TextView
+    private lateinit var findInput: EditText
+    private lateinit var findCount: TextView
+    private val barButtons = mutableListOf<ImageButton>()
+    private var barColor: Int? = null
 
     private val picker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val res = WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data)
@@ -105,17 +122,7 @@ abstract class WebActivity : AppCompatActivity() {
         return box
     }
 
-    private fun baseDomain(h: String?): String {
-        val p = (h ?: "").lowercase().split('.')
-        return when {
-            p.size <= 2 -> p.joinToString(".")
-            p[p.size - 1].length == 2 && p[p.size - 2].length <= 3 -> p.takeLast(3).joinToString(".")
-            else -> p.takeLast(2).joinToString(".")
-        }
-    }
-
-    private fun sameSite(host: String?) = host != null && pageHost.isNotEmpty() &&
-        baseDomain(host) == baseDomain(pageHost)
+    private fun sameSite(host: String?) = Links.sameSite(host, pageHost)
 
     private fun setBars(hidden: Boolean) {
         val c = WindowCompat.getInsetsController(window, window.decorView)
@@ -133,6 +140,7 @@ abstract class WebActivity : AppCompatActivity() {
         customCb = cb
         view.setBackgroundColor(Color.BLACK)
         (window.decorView as FrameLayout).addView(view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        bar.visibility = View.GONE
         setBars(true)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
     }
@@ -144,11 +152,16 @@ abstract class WebActivity : AppCompatActivity() {
         customCb?.onCustomViewHidden()
         customCb = null
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        bar.visibility = if (showBar()) View.VISIBLE else View.GONE
         setBars(appFullscreen)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val app = Store.find(this, slot)
+        val found = Store.find(this, slot)
+        if (found != null) {
+            app = found
+        }
+        val app = found
         if (app != null) {
             delegate.localNightMode =
                 if (app.dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
@@ -158,7 +171,7 @@ abstract class WebActivity : AppCompatActivity() {
         title = app.name
         @Suppress("DEPRECATION")
         setTaskDescription(ActivityManager.TaskDescription(app.name, Icons.avatar(this, app, 192, true)))
-        startUrl = app.url
+        startUrl = intent?.getStringExtra(Links.EXTRA_URL) ?: app.url
         pageHost = Uri.parse(app.url).host ?: ""
         appFullscreen = app.fullscreen
         AdBlock.load(this)
@@ -177,7 +190,12 @@ abstract class WebActivity : AppCompatActivity() {
         errorView = buildErrorView()
         frame.addView(errorView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         frame.addView(progress, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        setContentView(frame)
+        bar = buildBar()
+        bar.visibility = if (showBar()) View.VISIBLE else View.GONE
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        root.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        setContentView(root)
 
         if (app.lock) {
             if (!Lock.available(this)) {
@@ -186,7 +204,7 @@ abstract class WebActivity : AppCompatActivity() {
                 finish(); return
             }
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            guard = LockGuard(this, "Unlock " + app.name).also { it.enabled = true; it.content = frame }
+            guard = LockGuard(this, "Unlock " + app.name).also { it.enabled = true; it.content = root }
         }
 
         if (app.keepOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -207,6 +225,7 @@ abstract class WebActivity : AppCompatActivity() {
             builtInZoomControls = true
             displayZoomControls = false
             blockNetworkImage = app.blockImages
+            textZoom = app.textZoom
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             if (app.desktop) {
                 userAgentString = DESKTOP_UA
@@ -236,7 +255,14 @@ abstract class WebActivity : AppCompatActivity() {
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 val u = r.url
-                if (u.scheme == "http" || u.scheme == "https") return false
+                if (u.scheme == "http" || u.scheme == "https") {
+                    if (app.externalLinks && r.isForMainFrame && r.hasGesture() && !r.isRedirect &&
+                        !sameSite(u.host) && !Links.isAuth(u)) {
+                        Links.openInBrowser(this@WebActivity, u, barColor)
+                        return true
+                    }
+                    return false
+                }
                 openExternal(v, u)
                 return true
             }
@@ -254,6 +280,7 @@ abstract class WebActivity : AppCompatActivity() {
                 }
             }
             override fun onPageStarted(v: WebView, u: String?, f: android.graphics.Bitmap?) {
+                hostView.text = Uri.parse(u ?: "").host?.removePrefix("www.") ?: ""
                 errorShown = false
                 errorView.visibility = View.GONE
                 pageHost = Uri.parse(u ?: "").host ?: pageHost
@@ -265,9 +292,13 @@ abstract class WebActivity : AppCompatActivity() {
                 swipe.isRefreshing = false
                 if (app.adblock) v.evaluateJavascript(AdBlock.COSMETIC_JS, null)
                 if (cssJs != null) v.evaluateJavascript(cssJs, null)
+                if (app.siteColor) v.evaluateJavascript(SITE_COLOR_JS) { applySiteColor(it) }
             }
         }
         web.webChromeClient = object : WebChromeClient() {
+            override fun onReceivedTitle(v: WebView?, t: String?) {
+                titleView.text = if (t.isNullOrBlank() || t.startsWith("http")) app.name else t
+            }
             override fun onProgressChanged(v: WebView?, p: Int) {
                 progress.setProgressCompat(p, true)
                 progress.visibility = if (p in 1..99) View.VISIBLE else View.GONE
@@ -316,7 +347,7 @@ abstract class WebActivity : AppCompatActivity() {
             Toast.makeText(this, "Download started", Toast.LENGTH_SHORT).show()
         }
 
-        if (savedInstanceState == null) web.loadUrl(app.url) else web.restoreState(savedInstanceState)
+        if (savedInstanceState == null) web.loadUrl(startUrl) else web.restoreState(savedInstanceState)
     }
 
     /** Non-web links: tel:, mailto:, market:, and intent:// with its browser fallback. */
@@ -337,6 +368,191 @@ abstract class WebActivity : AppCompatActivity() {
         }
     }
 
+    private fun showBar() = app.toolbar && !app.fullscreen
+
+    /** A link from another app (or a shortcut) reached this already-open app. */
+    override fun onNewIntent(i: Intent) {
+        super.onNewIntent(i)
+        val u = i.getStringExtra(Links.EXTRA_URL)
+        if (u != null && ::web.isInitialized) web.loadUrl(u)
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun iconButton(icon: Int, desc: String, onClick: (View) -> Unit) = ImageButton(this).apply {
+        setImageResource(icon)
+        contentDescription = desc
+        setBackgroundResource(android.R.drawable.list_selector_background)
+        val tv = android.util.TypedValue()
+        if (theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)) setBackgroundResource(tv.resourceId)
+        setOnClickListener(onClick)
+        barButtons.add(this)
+    }
+
+    private fun buildBar(): LinearLayout {
+        val surface = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurface, Color.WHITE)
+        val onSurface = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
+        val variant = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.GRAY)
+        val btn = LinearLayout.LayoutParams(dp(44), dp(44))
+
+        titleView = TextView(this).apply {
+            text = app.name; textSize = 15f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+        hostView = TextView(this).apply {
+            textSize = 11.5f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        val titles = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(titleView); addView(hostView)
+            setPadding(dp(16), 0, dp(4), 0)
+        }
+        barMain = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(iconButton(R.drawable.ic_refresh, "Reload") { web.reload() }, btn)
+            addView(iconButton(R.drawable.ic_more, "Menu") { showMenu(it) }, btn)
+        }
+
+        findInput = EditText(this).apply {
+            hint = "Find in page"; textSize = 15f; maxLines = 1; isSingleLine = true
+            background = null
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+                override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+                override fun afterTextChanged(e: android.text.Editable?) { web.findAllAsync(e?.toString() ?: "") }
+            })
+        }
+        findCount = TextView(this).apply { textSize = 12f; setPadding(dp(6), 0, dp(6), 0) }
+        barFind = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE
+            setPadding(dp(16), 0, 0, 0)
+            addView(findInput, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(findCount)
+            addView(iconButton(R.drawable.ic_up, "Previous") { web.findNext(false) }, btn)
+            addView(iconButton(R.drawable.ic_down, "Next") { web.findNext(true) }, btn)
+            addView(iconButton(R.drawable.ic_close, "Close search") { closeFind() }, btn)
+        }
+        web.setFindListener { active, count, done ->
+            if (done) findCount.text = if (count == 0) "0/0" else "${active + 1}/$count"
+        }
+
+        val b = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            minimumHeight = dp(52)
+            gravity = Gravity.CENTER_VERTICAL
+            addView(barMain, LinearLayout.LayoutParams(MATCH_PARENT, dp(52)))
+            addView(barFind, LinearLayout.LayoutParams(MATCH_PARENT, dp(52)))
+        }
+        paintBar(b, surface, onSurface, variant)
+        return b
+    }
+
+    private fun paintBar(b: View, bg: Int, fg: Int, fg2: Int) {
+        b.setBackgroundColor(bg)
+        titleView.setTextColor(fg); hostView.setTextColor(fg2)
+        findInput.setTextColor(fg); findInput.setHintTextColor(fg2); findCount.setTextColor(fg2)
+        for (x in barButtons) x.setColorFilter(fg)
+    }
+
+    /** Status bar and toolbar take the site's theme-color (or page background). */
+    private fun applySiteColor(raw: String?) {
+        val c = parseCssColor(raw?.trim('"')) ?: return
+        barColor = c
+        val light = androidx.core.graphics.ColorUtils.calculateLuminance(c) > 0.5
+        val fg = if (light) Color.parseColor("#1B1B1F") else Color.WHITE
+        val fg2 = if (light) Color.parseColor("#5F6368") else Color.parseColor("#C8CACF")
+        if (::bar.isInitialized) paintBar(bar, c, fg, fg2)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = c
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = light
+    }
+
+    private fun parseCssColor(s: String?): Int? {
+        if (s.isNullOrBlank()) return null
+        return try {
+            if (s.startsWith("#")) {
+                val h = s.substring(1)
+                Color.parseColor(if (h.length == 3) "#" + h.map { "$it$it" }.joinToString("") else s)
+            } else {
+                val m = Regex("rgba?\\(([^)]+)\\)").find(s) ?: return null
+                val p = m.groupValues[1].split(',').map { it.trim() }
+                if (p.size == 4 && (p[3].toFloatOrNull() ?: 1f) < 0.5f) return null
+                Color.rgb(p[0].toFloat().toInt(), p[1].toFloat().toInt(), p[2].toFloat().toInt())
+            }
+        } catch (_: Exception) { null }
+    }
+
+    private fun showMenu(anchor: View) {
+        val pm = android.widget.PopupMenu(this, anchor)
+        val m = pm.menu
+        if (web.canGoForward()) m.add(0, 1, 0, "Forward")
+        m.add(0, 2, 1, "Share")
+        m.add(0, 3, 2, "Copy link")
+        m.add(0, 4, 3, "Open in browser")
+        m.add(0, 5, 4, "Find in page")
+        m.add(0, 6, 5, "Text size")
+        m.add(0, 7, 6, "Home page")
+        pm.setOnMenuItemClickListener {
+            val url = web.url ?: startUrl
+            when (it.itemId) {
+                1 -> web.goForward()
+                2 -> startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_SUBJECT, web.title).putExtra(Intent.EXTRA_TEXT, url), "Share"))
+                3 -> {
+                    (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("link", url))
+                    Toast.makeText(this, "Link copied", Toast.LENGTH_SHORT).show()
+                }
+                4 -> Links.openInBrowser(this, Uri.parse(url), barColor)
+                5 -> openFind()
+                6 -> textSizeDialog()
+                7 -> web.loadUrl(app.url)
+            }
+            true
+        }
+        pm.show()
+    }
+
+    private fun openFind() {
+        barMain.visibility = View.GONE; barFind.visibility = View.VISIBLE
+        findInput.requestFocus()
+        (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+            .showSoftInput(findInput, 0)
+    }
+
+    private fun closeFind() {
+        web.clearMatches(); findInput.setText(""); findCount.text = ""
+        (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+            .hideSoftInputFromWindow(findInput.windowToken, 0)
+        barFind.visibility = View.GONE; barMain.visibility = View.VISIBLE
+    }
+
+    private fun textSizeDialog() {
+        val label = TextView(this).apply { gravity = Gravity.CENTER; textSize = 16f }
+        val slider = com.google.android.material.slider.Slider(this).apply {
+            valueFrom = 50f; valueTo = 200f; stepSize = 10f
+            value = web.settings.textZoom.coerceIn(50, 200).toFloat()
+            label.text = "${value.toInt()}%"
+            addOnChangeListener { _, v, _ -> label.text = "${v.toInt()}%"; web.settings.textZoom = v.toInt() }
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(12), dp(24), 0)
+            addView(label); addView(slider)
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("Text size").setView(box)
+            .setPositiveButton("Save") { _, _ ->
+                app = app.copy(textZoom = slider.value.toInt()); Store.update(this, app)
+            }
+            .setNeutralButton("Reset") { _, _ ->
+                web.settings.textZoom = 100; app = app.copy(textZoom = 100); Store.update(this, app)
+            }
+            .setOnCancelListener { web.settings.textZoom = app.textZoom }
+            .show()
+    }
+
     override fun onStart() { super.onStart(); guard?.onStart() }
 
     override fun onStop() { super.onStop(); guard?.onStop() }
@@ -349,6 +565,7 @@ abstract class WebActivity : AppCompatActivity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (customView != null) { hideCustom(); return }
+        if (::barFind.isInitialized && barFind.visibility == View.VISIBLE) { closeFind(); return }
         if (::web.isInitialized && web.canGoBack()) web.goBack() else super.onBackPressed()
     }
 }

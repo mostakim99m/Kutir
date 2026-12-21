@@ -1,6 +1,7 @@
 package com.kutir.app
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -16,6 +17,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import androidx.core.widget.doAfterTextChanged
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -23,40 +26,47 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 class VH(v: View) : RecyclerView.ViewHolder(v) {
     val icon: ImageView = v.findViewById(R.id.icon)
     val name: TextView = v.findViewById(R.id.name)
-    val url: TextView = v.findViewById(R.id.url)
-    val flags: TextView = v.findViewById(R.id.flags)
-    val more: ImageButton = v.findViewById(R.id.more)
+    val url: TextView? = v.findViewById(R.id.url)
+    val flags: TextView? = v.findViewById(R.id.flags)
+    val more: ImageButton? = v.findViewById(R.id.more)
 }
 
 class MainActivity : AppCompatActivity() {
     private var apps = mutableListOf<LiteApp>()
+    private var shown = listOf<LiteApp>()
+    private var query = ""
+    private var grid = true
     private lateinit var adapter: AppAdapter
-    private lateinit var empty: View
+    private lateinit var rv: RecyclerView
+    private lateinit var empty: TextView
     private val tried = mutableSetOf<Int>()
     private lateinit var guard: LockGuard
 
     inner class AppAdapter : RecyclerView.Adapter<VH>() {
-        override fun onCreateViewHolder(p: ViewGroup, t: Int) =
-            VH(LayoutInflater.from(p.context).inflate(R.layout.item_app, p, false))
+        override fun getItemViewType(position: Int) = if (grid) 1 else 0
 
-        override fun getItemCount() = apps.size
+        override fun onCreateViewHolder(p: ViewGroup, t: Int) = VH(LayoutInflater.from(p.context)
+            .inflate(if (t == 1) R.layout.item_app_grid else R.layout.item_app, p, false))
+
+        override fun getItemCount() = shown.size
 
         override fun onBindViewHolder(h: VH, i: Int) {
-            val a = apps[i]
+            val a = shown[i]
             h.name.text = a.name
-            h.url.text = a.url.removePrefix("https://").removePrefix("http://")
+            h.url?.text = a.url.removePrefix("https://").removePrefix("http://").removeSuffix("/")
             val f = listOfNotNull(
+                if (a.lock) "Locked" else null,
                 if (a.dark) "Dark" else null,
                 if (a.adblock) "Ad block" else null,
                 if (a.desktop) "Desktop" else null,
                 if (a.css.isNotBlank()) "Custom CSS" else null
             ).joinToString("  \u2022  ")
-            h.flags.text = f
-            h.flags.visibility = if (f.isEmpty()) View.GONE else View.VISIBLE
+            h.flags?.text = f
+            h.flags?.visibility = if (f.isEmpty()) View.GONE else View.VISIBLE
             h.icon.setImageBitmap(Icons.avatar(this@MainActivity, a, 144))
             h.itemView.setOnClickListener { open(a) }
-            h.itemView.setOnLongClickListener { showMenu(h.more, a); true }
-            h.more.setOnClickListener { showMenu(h.more, a) }
+            h.itemView.setOnLongClickListener { showMenu(h.more ?: h.icon, a); true }
+            h.more?.setOnClickListener { showMenu(it, a) }
         }
     }
 
@@ -66,14 +76,63 @@ class MainActivity : AppCompatActivity() {
         empty = findViewById(R.id.empty)
         guard = LockGuard(this, "Unlock Kutir")
         guard.content = findViewById(android.R.id.content)
-        val rv = findViewById<RecyclerView>(R.id.list)
-        rv.layoutManager = LinearLayoutManager(this)
+        rv = findViewById(R.id.list)
         adapter = AppAdapter()
         rv.adapter = adapter
+        grid = Store.settings(this).grid
+        applyLayout()
+
         findViewById<View>(R.id.fab).setOnClickListener { showEdit(null) }
         findViewById<View>(R.id.btn_settings).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
+        findViewById<ImageButton>(R.id.btn_view).setOnClickListener {
+            grid = !grid
+            Store.saveSettings(this, Store.settings(this).copy(grid = grid))
+            applyLayout()
+        }
+        val box = findViewById<View>(R.id.search_box)
+        val et = findViewById<EditText>(R.id.et_search)
+        findViewById<View>(R.id.btn_search).setOnClickListener {
+            if (box.visibility == View.VISIBLE) {
+                box.visibility = View.GONE; et.setText("")
+            } else {
+                box.visibility = View.VISIBLE; et.requestFocus()
+            }
+        }
+        et.doAfterTextChanged { query = it?.toString()?.trim() ?: ""; filter() }
+        handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    /** A link shared to Kutir: open it in its app, or add it as a new one. */
+    private fun handleIntent(i: Intent?) {
+        val url = i?.getStringExtra(EXTRA_ADD_URL) ?: return
+        i.removeExtra(EXTRA_ADD_URL)
+        val name = i.getStringExtra(EXTRA_ADD_NAME)
+        val existing = Links.appFor(this, Uri.parse(url))
+        if (existing != null) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(existing.name)
+                .setMessage("This link belongs to ${existing.name}.")
+                .setPositiveButton("Open in ${existing.name}") { _, _ ->
+                    startActivity(Links.appIntent(this, existing.slot, url))
+                }
+                .setNeutralButton("Add as new app") { _, _ -> showEdit(null, url, name) }
+                .setNegativeButton("Cancel", null).show()
+        } else {
+            showEdit(null, url, name)
+        }
+    }
+
+    private fun applyLayout() {
+        rv.layoutManager = if (grid) GridLayoutManager(this, 4) else LinearLayoutManager(this)
+        findViewById<ImageButton>(R.id.btn_view).setImageResource(if (grid) R.drawable.ic_list else R.drawable.ic_grid)
+        adapter.notifyDataSetChanged()
     }
 
     override fun onStart() {
@@ -88,10 +147,17 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() { super.onResume(); reload() }
 
-    private fun reload() {
-        apps = Store.load(this)
+    private fun filter() {
+        shown = if (query.isEmpty()) apps else apps.filter {
+            it.name.contains(query, true) || it.url.contains(query, true)
+        }
         adapter.notifyDataSetChanged()
         empty.visibility = if (apps.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun reload() {
+        apps = Store.load(this)
+        filter()
         for (a in apps) {
             if (!Icons.has(this, a.slot) && tried.add(a.slot)) {
                 Icons.fetch(this, a) { adapter.notifyDataSetChanged() }
@@ -106,59 +172,24 @@ class MainActivity : AppCompatActivity() {
         if (i >= 0) { apps[i] = new; save() }
     }
 
-    private fun applied() =
-        Toast.makeText(this, "Applies next time you open the app", Toast.LENGTH_SHORT).show()
-
     private fun showMenu(anchor: View, a: LiteApp) {
         val pm = PopupMenu(this, anchor)
         val m = pm.menu
         m.add(0, 1, 0, "Add to home screen")
-        m.add(0, 2, 1, "Edit")
+        m.add(0, 2, 1, "Edit name or link")
         m.add(0, 3, 2, "App settings")
-        m.add(0, 4, 3, "Clear cookies and data")
-        m.add(0, 5, 4, "Delete")
+        m.add(0, 5, 3, "Delete")
         pm.setOnMenuItemClickListener {
             when (it.itemId) {
                 1 -> pin(a)
                 2 -> showEdit(a)
-                3 -> showAppSettings(a)
-                4 -> MaterialAlertDialogBuilder(this)
-                    .setTitle("Clear cookies and data?")
-                    .setMessage("You will be signed out of ${a.name}.")
-                    .setPositiveButton("Clear") { _, _ ->
-                        Store.markClear(this, a.slot)
-                        Toast.makeText(this, "Cleared next time you open it", Toast.LENGTH_SHORT).show()
-                    }
-                    .setNegativeButton("Cancel", null).show()
+                3 -> startActivity(Intent(this, AppSettingsActivity::class.java)
+                    .putExtra(AppSettingsActivity.EXTRA_SLOT, a.slot))
                 5 -> confirmDelete(a)
             }
             true
         }
         pm.show()
-    }
-
-    private fun showAppSettings(a: LiteApp) {
-        val labels = arrayOf(
-            "Dark mode", "Block ads", "Desktop site", "Block images (save data)",
-            "Keep screen on", "Fullscreen (hide status bar)", "Pull to refresh",
-            "Lock with fingerprint or screen lock",
-            "Open as Chrome (for sites that block in-app browsers)"
-        )
-        val on = booleanArrayOf(a.dark, a.adblock, a.desktop, a.blockImages, a.keepOn, a.fullscreen, a.pullRefresh, a.lock, a.chromeUA)
-        MaterialAlertDialogBuilder(this)
-            .setTitle(a.name)
-            .setMultiChoiceItems(labels, on) { _, i, c -> on[i] = c }
-            .setPositiveButton("Save") { _, _ ->
-                if (on[7] && !Lock.available(this)) {
-                    on[7] = false
-                    Toast.makeText(this, "Set up a fingerprint or screen lock in phone settings first",
-                        Toast.LENGTH_LONG).show()
-                }
-                replace(a, a.copy(dark = on[0], adblock = on[1], desktop = on[2], blockImages = on[3],
-                    keepOn = on[4], fullscreen = on[5], pullRefresh = on[6], lock = on[7], chromeUA = on[8]))
-                applied()
-            }
-            .setNegativeButton("Cancel", null).show()
     }
 
     private fun confirmDelete(a: LiteApp) {
@@ -175,7 +206,7 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("Cancel", null).show()
     }
 
-    private fun showEdit(existing: LiteApp?) {
+    private fun showEdit(existing: LiteApp?, presetUrl: String? = null, presetName: String? = null) {
         val slot = existing?.slot ?: Store.freeSlot(apps)
         if (slot == null) {
             Toast.makeText(this, "Limit reached (${Store.MAX} apps). Delete one first.", Toast.LENGTH_LONG).show()
@@ -184,8 +215,9 @@ class MainActivity : AppCompatActivity() {
         val v = layoutInflater.inflate(R.layout.dialog_edit, null)
         val etName = v.findViewById<EditText>(R.id.et_name)
         val etUrl = v.findViewById<EditText>(R.id.et_url)
-        val etCss = v.findViewById<EditText>(R.id.et_css)
-        existing?.let { etName.setText(it.name); etUrl.setText(it.url); etCss.setText(it.css) }
+        existing?.let { etName.setText(it.name); etUrl.setText(it.url) }
+        presetUrl?.let { etUrl.setText(it) }
+        presetName?.takeIf { it.isNotBlank() && it.length < 40 }?.let { etName.setText(it) }
 
         MaterialAlertDialogBuilder(this)
             .setTitle(if (existing == null) "New app" else "Edit app")
@@ -194,27 +226,25 @@ class MainActivity : AppCompatActivity() {
                 var u = etUrl.text.toString().trim()
                 if (u.isEmpty()) return@setPositiveButton
                 if (!u.startsWith("http")) u = "https://$u"
-                val n = etName.text.toString().trim().ifEmpty { android.net.Uri.parse(u).host ?: u }
-                val css = etCss.text.toString()
+                val n = etName.text.toString().trim().ifEmpty {
+                    (Uri.parse(u).host ?: u).removePrefix("www.").substringBefore('.').replaceFirstChar { it.uppercase() }
+                }
                 if (existing == null) {
                     Store.markClear(this, slot)
                     Icons.delete(this, slot)
                     tried.remove(slot)
-                    apps.add(LiteApp(n, u, slot, css = css))
+                    apps.add(LiteApp(n, u, slot))
                     save()
                 } else {
                     if (existing.url != u) { Icons.delete(this, slot); tried.remove(slot) }
-                    replace(existing, existing.copy(name = n, url = u, css = css))
-                    applied()
+                    replace(existing, existing.copy(name = n, url = u))
+                    Toast.makeText(this, "Applies next time you open the app", Toast.LENGTH_SHORT).show()
                 }
             }
             .setNegativeButton("Cancel", null).show()
     }
 
-    private fun intentFor(a: LiteApp) =
-        Intent(this, WEB_CLASSES[a.slot]).setAction(Intent.ACTION_VIEW)
-
-    private fun open(a: LiteApp) = startActivity(intentFor(a))
+    private fun open(a: LiteApp) = startActivity(Links.appIntent(this, a.slot))
 
     private fun pin(a: LiteApp) {
         if (!ShortcutManagerCompat.isRequestPinShortcutSupported(this)) {
@@ -224,7 +254,12 @@ class MainActivity : AppCompatActivity() {
         val s = ShortcutInfoCompat.Builder(this, "kutir_slot_${a.slot}")
             .setShortLabel(a.name)
             .setIcon(IconCompat.createWithBitmap(Icons.avatar(this, a, 192, true)))
-            .setIntent(intentFor(a)).build()
+            .setIntent(Links.appIntent(this, a.slot)).build()
         ShortcutManagerCompat.requestPinShortcut(this, s, null)
+    }
+
+    companion object {
+        const val EXTRA_ADD_URL = "add_url"
+        const val EXTRA_ADD_NAME = "add_name"
     }
 }

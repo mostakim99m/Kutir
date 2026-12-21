@@ -18,8 +18,32 @@ data class LiteApp(
     val fullscreen: Boolean = false,
     val pullRefresh: Boolean = true,
     val lock: Boolean = false,
-    val chromeUA: Boolean = true
-)
+    val chromeUA: Boolean = true,
+    val toolbar: Boolean = true,
+    val externalLinks: Boolean = true,
+    val siteColor: Boolean = true,
+    val textZoom: Int = 100
+) {
+    fun toJson(): JSONObject = JSONObject().put("name", name).put("url", url).put("slot", slot)
+        .put("dark", dark).put("adblock", adblock).put("desktop", desktop).put("css", css)
+        .put("blockImages", blockImages).put("keepOn", keepOn).put("fullscreen", fullscreen)
+        .put("pullRefresh", pullRefresh).put("lock", lock).put("chromeUA", chromeUA)
+        .put("toolbar", toolbar).put("externalLinks", externalLinks).put("siteColor", siteColor)
+        .put("textZoom", textZoom)
+
+    companion object {
+        fun fromJson(o: JSONObject) = LiteApp(
+            o.getString("name"), o.getString("url"), o.getInt("slot"),
+            o.optBoolean("dark", false), o.optBoolean("adblock", true),
+            o.optBoolean("desktop", false), o.optString("css", ""),
+            o.optBoolean("blockImages", false), o.optBoolean("keepOn", false),
+            o.optBoolean("fullscreen", false), o.optBoolean("pullRefresh", true),
+            o.optBoolean("lock", false), o.optBoolean("chromeUA", true),
+            o.optBoolean("toolbar", true), o.optBoolean("externalLinks", true),
+            o.optBoolean("siteColor", true), o.optInt("textZoom", 100).coerceIn(50, 200)
+        )
+    }
+}
 
 const val DEFAULT_LIST_URL = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"
 
@@ -27,7 +51,8 @@ data class Settings(
     val builtin: Boolean = true,
     val listUrl: String = DEFAULT_LIST_URL,
     val rules: String = "",
-    val lockMain: Boolean = false
+    val lockMain: Boolean = false,
+    val grid: Boolean = true
 )
 
 /** Shared by all processes through plain files (each Lite App runs in its own process). */
@@ -40,34 +65,23 @@ object Store {
         val out = mutableListOf<LiteApp>()
         try {
             val arr = JSONArray(file(c).readText())
-            for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                out.add(LiteApp(
-                    o.getString("name"), o.getString("url"), o.getInt("slot"),
-                    o.optBoolean("dark", false), o.optBoolean("adblock", true),
-                    o.optBoolean("desktop", false), o.optString("css", ""),
-                    o.optBoolean("blockImages", false), o.optBoolean("keepOn", false),
-                    o.optBoolean("fullscreen", false), o.optBoolean("pullRefresh", true),
-                    o.optBoolean("lock", false), o.optBoolean("chromeUA", true)
-                ))
-            }
+            for (i in 0 until arr.length()) out.add(LiteApp.fromJson(arr.getJSONObject(i)))
         } catch (_: Exception) {}
         return out
     }
 
     fun save(c: Context, list: List<LiteApp>) {
         val arr = JSONArray()
-        list.forEach {
-            arr.put(JSONObject().put("name", it.name).put("url", it.url)
-                .put("slot", it.slot).put("dark", it.dark).put("adblock", it.adblock)
-                .put("desktop", it.desktop).put("css", it.css)
-                .put("blockImages", it.blockImages).put("keepOn", it.keepOn)
-                .put("fullscreen", it.fullscreen).put("pullRefresh", it.pullRefresh)
-                .put("lock", it.lock).put("chromeUA", it.chromeUA))
-        }
+        list.forEach { arr.put(it.toJson()) }
         val tmp = File(c.filesDir, "apps.json.tmp")
         tmp.writeText(arr.toString())
         tmp.renameTo(file(c))
+    }
+
+    fun update(c: Context, app: LiteApp) {
+        val list = load(c)
+        val i = list.indexOfFirst { it.slot == app.slot }
+        if (i >= 0) { list[i] = app; save(c, list) }
     }
 
     fun find(c: Context, slot: Int) = load(c).firstOrNull { it.slot == slot }
@@ -76,13 +90,15 @@ object Store {
     fun settings(c: Context): Settings = try {
         val o = JSONObject(settingsFile(c).readText())
         Settings(o.optBoolean("builtin", true), o.optString("listUrl", DEFAULT_LIST_URL),
-            o.optString("rules", ""), o.optBoolean("lockMain", false))
+            o.optString("rules", ""), o.optBoolean("lockMain", false), o.optBoolean("grid", true))
     } catch (_: Exception) { Settings() }
+
+    fun settingsJson(c: Context): JSONObject = try { JSONObject(settingsFile(c).readText()) } catch (_: Exception) { JSONObject() }
 
     fun saveSettings(c: Context, s: Settings) {
         settingsFile(c).writeText(
             JSONObject().put("builtin", s.builtin).put("listUrl", s.listUrl).put("rules", s.rules)
-                .put("lockMain", s.lockMain).toString())
+                .put("lockMain", s.lockMain).put("grid", s.grid).toString())
     }
 
     // After a Lite App is deleted its cookies are wiped the next time that slot starts.

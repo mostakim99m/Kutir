@@ -25,15 +25,5 @@
                 android:inputType="textUri" android:maxLines="1" />
         </com.google.android.material.textfield.TextInputLayout>
 
-        <com.google.android.material.textfield.TextInputLayout
-            style="?attr/textInputOutlinedStyle"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="12dp" android:hint="Custom CSS (optional)">
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/et_css"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:inputType="textMultiLine|textNoSuggestions"
-                android:gravity="top|start" android:minLines="3" />
-        </com.google.android.material.textfield.TextInputLayout>
     </LinearLayout>
 </ScrollView>
