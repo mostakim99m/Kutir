@@ -98,18 +98,15 @@ class AppSettingsActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(8) })
 
         section("Advanced")
-        val css = TextInputEditText(this).apply {
+        val cssBox = layoutInflater.inflate(R.layout.view_text_box, col, false) as TextInputLayout
+        cssBox.hint = "Custom CSS"
+        cssBox.helperText = "Added to every page of this app"
+        val css = cssBox.findViewById<TextInputEditText>(R.id.text).apply {
             setText(app.css); minLines = 3; gravity = Gravity.TOP or Gravity.START
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             typeface = android.graphics.Typeface.MONOSPACE; textSize = 13f
         }
-        col.addView(TextInputLayout(this).apply {
-            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
-            val r = dp(8).toFloat(); setBoxCornerRadii(r, r, r, r)
-            hint = "Custom CSS"
-            helperText = "Added to every page of this app"
-            addView(css)
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        col.addView(cssBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
 
         col.addView(MaterialButton(this).apply {
             text = "Save"

@@ -241,10 +241,9 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun addListUrl() {
-        val et = TextInputEditText(this).apply { inputType = InputType.TYPE_TEXT_VARIATION_URI; isSingleLine = true }
-        val til = outlined().apply {
-            hint = "List URL"; helperText = "A hosts file or a domain list"; addView(et)
-        }
+        val (til, et) = outlined()
+        et.inputType = InputType.TYPE_TEXT_VARIATION_URI; et.isSingleLine = true
+        til.hint = "List URL"; til.helperText = "A hosts file or a domain list"
         val box = LinearLayout(this).apply { setPadding(ui.dp(24), ui.dp(8), ui.dp(24), 0); addView(til, MATCH_PARENT, WRAP_CONTENT) }
         MaterialAlertDialogBuilder(this).setTitle("Add a filter list").setView(box)
             .setPositiveButton("Add") { _, _ ->
@@ -256,20 +255,19 @@ class SettingsActivity : AppCompatActivity() {
             .setNegativeButton("Cancel") { _, _ -> listsDialog() }.show()
     }
 
-    /** An outlined text box (the style attribute alone is not applied to boxes made in code). */
-    private fun outlined() = TextInputLayout(this).apply {
-        boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
-        val r = ui.dp(8).toFloat(); setBoxCornerRadii(r, r, r, r)
+    /** An outlined text box from XML (Material styles are not fully applied to boxes made in code). */
+    private fun outlined(): Pair<TextInputLayout, TextInputEditText> {
+        val til = layoutInflater.inflate(R.layout.view_text_box, null) as TextInputLayout
+        return til to til.findViewById(R.id.text)
     }
 
     private fun rulesDialog() {
-        val et = TextInputEditText(this).apply {
-            setText(s.rules); minLines = 6; gravity = Gravity.TOP or Gravity.START
+        val (til, et) = outlined()
+        til.hint = "One rule per line"
+        et.apply {
+            setText(s.rules); minLines = 6; maxLines = 12; gravity = Gravity.TOP or Gravity.START
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             typeface = android.graphics.Typeface.MONOSPACE; textSize = 13f
-        }
-        val til = outlined().apply {
-            hint = "One rule per line"; addView(et)
         }
         val help = TextView(this).apply {
             text = "example.com  blocks a site and its subdomains\n*word*  blocks addresses that contain the word\n@@example.com  never blocks this site\n# comment"
