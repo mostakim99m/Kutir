@@ -103,7 +103,9 @@ class AppSettingsActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             typeface = android.graphics.Typeface.MONOSPACE; textSize = 13f
         }
-        col.addView(TextInputLayout(this, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
+        col.addView(TextInputLayout(this).apply {
+            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+            val r = dp(8).toFloat(); setBoxCornerRadii(r, r, r, r)
             hint = "Custom CSS"
             helperText = "Added to every page of this app"
             addView(css)

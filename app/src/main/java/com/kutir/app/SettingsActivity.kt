@@ -242,7 +242,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun addListUrl() {
         val et = TextInputEditText(this).apply { inputType = InputType.TYPE_TEXT_VARIATION_URI; isSingleLine = true }
-        val til = TextInputLayout(this, null, M.attr.textInputOutlinedStyle).apply {
+        val til = outlined().apply {
             hint = "List URL"; helperText = "A hosts file or a domain list"; addView(et)
         }
         val box = LinearLayout(this).apply { setPadding(ui.dp(24), ui.dp(8), ui.dp(24), 0); addView(til, MATCH_PARENT, WRAP_CONTENT) }
@@ -256,13 +256,19 @@ class SettingsActivity : AppCompatActivity() {
             .setNegativeButton("Cancel") { _, _ -> listsDialog() }.show()
     }
 
+    /** An outlined text box (the style attribute alone is not applied to boxes made in code). */
+    private fun outlined() = TextInputLayout(this).apply {
+        boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+        val r = ui.dp(8).toFloat(); setBoxCornerRadii(r, r, r, r)
+    }
+
     private fun rulesDialog() {
         val et = TextInputEditText(this).apply {
             setText(s.rules); minLines = 6; gravity = Gravity.TOP or Gravity.START
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             typeface = android.graphics.Typeface.MONOSPACE; textSize = 13f
         }
-        val til = TextInputLayout(this, null, M.attr.textInputOutlinedStyle).apply {
+        val til = outlined().apply {
             hint = "One rule per line"; addView(et)
         }
         val help = TextView(this).apply {
