@@ -8,11 +8,12 @@ Turn any website into its own lightweight Android app, with a separate login, ad
 
 - **Lite apps** from any website (up to 30), with the site's icon, a home-screen shortcut and its own entry in Recents.
 - **Separate logins:** every app runs in its own sandbox, so cookies never mix and two accounts of the same site can sit side by side.
-- **Toolbar** with the page title, reload and a menu: share, copy link, open in browser, find in page, text size. The toolbar and status bar take the site's colour.
+- **Toolbar** with the page title, reload and a menu: share, copy link, open in browser, find in page, text size. It takes the site's colour and slides away while you scroll.
 - **Links:** links to other websites open in the app made for them (Play Store, YouTube, Maps…) or in your browser, while sign-in pages stay in the app and direct file links download right here. Make Kutir your default browser and links of your apps' sites open in them. Share a link to Kutir to add it as an app. Long press a link or image for more options.
 - **Ad block** with a built-in list, downloadable hosts lists, custom rules and an allow list.
-- **Per app:** dark mode, desktop site, data saver, fullscreen, keep screen on, pull to refresh, custom CSS and fingerprint lock.
-- Backup and restore; default settings for new apps; light, dark or phone theme; grid or list home screen with search; Material You colours.
+- **Per app:** dark mode, desktop site, data saver, fullscreen, keep screen on, pull to refresh, custom CSS, user scripts (JavaScript) and fingerprint lock.
+- **Home screen:** grid or list, search, folders, drag to reorder and your own icons.
+- Backup and restore; default settings for new apps; light, dark or phone theme; Material You colours.
 
 ## Install
 
