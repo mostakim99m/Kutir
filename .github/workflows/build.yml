@@ -102,6 +102,7 @@ jobs:
             ### What's inside
             - Lite apps from any website (up to 30), with the favicon as the app icon
             - Separate cookies and logins for every app
+            - Toolbar with share, find in page and text size; links to other sites open in your browser
             - Ad block with a built-in list, hosts-list import and custom rules
             - Dark mode, desktop site, custom CSS, fullscreen and more per app
 
