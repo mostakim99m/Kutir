@@ -60,23 +60,23 @@ class AppSettingsActivity : AppCompatActivity() {
         })
 
         section("Appearance")
-        switch("Dark mode", "Darken sites that have no dark theme", app.dark) { app = app.copy(dark = it) }
-        switch("Toolbar", "Title, reload and menu at the top", app.toolbar) { app = app.copy(toolbar = it) }
-        switch("Site colour", "Colour the status bar and toolbar like the site", app.siteColor) { app = app.copy(siteColor = it) }
-        switch("Fullscreen", "Hide the status bar and toolbar", app.fullscreen) { app = app.copy(fullscreen = it) }
+        switch("Dark mode", "Darken sites that have no dark theme", app.dark) { app = app.copy(dark = it); true }
+        switch("Toolbar", "Title, reload and menu at the top", app.toolbar) { app = app.copy(toolbar = it); true }
+        switch("Site colour", "Colour the status bar and toolbar like the site", app.siteColor) { app = app.copy(siteColor = it); true }
+        switch("Fullscreen", "Hide the status bar and toolbar", app.fullscreen) { app = app.copy(fullscreen = it); true }
         textSize()
 
         section("Browsing")
         switch("Open other sites in browser", "Links to other websites open in your browser; sign-in pages stay here",
-            app.externalLinks) { app = app.copy(externalLinks = it) }
-        switch("Desktop site", "Ask for the computer version of the site", app.desktop) { app = app.copy(desktop = it) }
-        switch("Open as Chrome", "For sites that block in-app browsers", app.chromeUA) { app = app.copy(chromeUA = it) }
-        switch("Pull to refresh", "Swipe down at the top of the page to reload", app.pullRefresh) { app = app.copy(pullRefresh = it) }
-        switch("Keep screen on", "The screen doesn't turn off while the app is open", app.keepOn) { app = app.copy(keepOn = it) }
-        switch("Data saver", "Don't load images", app.blockImages) { app = app.copy(blockImages = it) }
+            app.externalLinks) { app = app.copy(externalLinks = it); true }
+        switch("Desktop site", "Ask for the computer version of the site", app.desktop) { app = app.copy(desktop = it); true }
+        switch("Open as Chrome", "For sites that block in-app browsers", app.chromeUA) { app = app.copy(chromeUA = it); true }
+        switch("Pull to refresh", "Swipe down at the top of the page to reload", app.pullRefresh) { app = app.copy(pullRefresh = it); true }
+        switch("Keep screen on", "The screen doesn't turn off while the app is open", app.keepOn) { app = app.copy(keepOn = it); true }
+        switch("Data saver", "Don't load images", app.blockImages) { app = app.copy(blockImages = it); true }
 
         section("Privacy")
-        switch("Block ads", "Uses the lists in Kutir settings", app.adblock) { app = app.copy(adblock = it) }
+        switch("Block ads", "Uses the lists in Kutir settings", app.adblock) { app = app.copy(adblock = it); true }
         switch("Lock", "Fingerprint or screen lock to open this app", app.lock) { on ->
             if (on && !Lock.available(this)) {
                 Toast.makeText(this, "Set up a fingerprint or screen lock in phone settings first", Toast.LENGTH_LONG).show()
@@ -129,7 +129,7 @@ class AppSettingsActivity : AppCompatActivity() {
     }
 
     /** A row with a title, a hint and a switch. onChange returns false to refuse the change. */
-    private fun switch(title: String, hint: String, on: Boolean, onChange: (Boolean) -> Any) {
+    private fun switch(title: String, hint: String, on: Boolean, onChange: (Boolean) -> Boolean) {
         val sw = MaterialSwitch(this).apply { isChecked = on }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -152,7 +152,7 @@ class AppSettingsActivity : AppCompatActivity() {
             setOnClickListener { sw.toggle() }
         }
         sw.setOnCheckedChangeListener { b, v ->
-            if (onChange(v) == false) { b.isChecked = !v }
+            if (!onChange(v)) { b.isChecked = !v }
         }
         col.addView(row)
     }
