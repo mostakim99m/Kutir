@@ -2,6 +2,8 @@
 
 Turn any website into its own lightweight Android app, with a separate login, ad block and dark mode for each one.
 
+<p align="center"><img src="docs/screenshot.png" alt="Kutir" width="760"></p>
+
 ## Features
 
 - **Lite apps** from any website (up to 30), with the site's icon, a home-screen shortcut and its own entry in Recents.
