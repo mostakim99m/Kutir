@@ -58,7 +58,7 @@ class MainActivity : AppCompatActivity() {
             h.url?.text = a.url.removePrefix("https://").removePrefix("http://").removeSuffix("/")
             val f = listOfNotNull(
                 if (a.lock) "Locked" else null,
-                if (a.dark) "Dark" else null,
+                when (a.darkMode) { 1 -> "Dark"; 2 -> "Light"; else -> null },
                 if (a.adblock) "Ad block" else null,
                 if (a.desktop) "Desktop" else null,
                 if (a.css.isNotBlank()) "Custom CSS" else null
@@ -147,7 +147,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() { super.onStop(); guard.onStop() }
 
-    override fun onResume() { super.onResume(); reload() }
+    override fun onResume() { super.onResume(); reload(); AdBlock.refreshIfStale(this) }
 
     private fun filter() {
         val folders = apps.map { it.folder }.filter { it.isNotBlank() }.distinct().sorted()
@@ -269,10 +269,10 @@ class MainActivity : AppCompatActivity() {
         pm.setOnMenuItemClickListener {
             when (it.itemId) {
                 1 -> pin(a)
-                2 -> showEdit(a)
+                2 -> Lock.require(this, "Unlock ${a.name}", a.lock) { showEdit(a) }
                 3 -> startActivity(Intent(this, AppSettingsActivity::class.java)
                     .putExtra(AppSettingsActivity.EXTRA_SLOT, a.slot))
-                5 -> confirmDelete(a)
+                5 -> Lock.require(this, "Unlock ${a.name}", a.lock) { confirmDelete(a) }
                 6 -> folderDialog(a)
                 7 -> iconDialog(a)
             }
@@ -389,7 +389,10 @@ class MainActivity : AppCompatActivity() {
                     apps.add(Store.newApp(this, n, u, slot))
                     save()
                 } else {
-                    if (existing.url != u) { Icons.delete(this, slot); tried.remove(slot) }
+                    // A new site gets its own icon, unless the user chose a picture.
+                    if (!Links.sameSite(Uri.parse(existing.url).host, Uri.parse(u).host) && !Icons.isCustom(this, slot)) {
+                        Icons.delete(this, slot); tried.remove(slot)
+                    }
                     replace(existing, existing.copy(name = n, url = u))
                     updateShortcut(existing.copy(name = n, url = u))
                     Toast.makeText(this, "Applies next time you open the app", Toast.LENGTH_SHORT).show()

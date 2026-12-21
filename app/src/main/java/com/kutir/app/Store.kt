@@ -9,7 +9,8 @@ data class LiteApp(
     val name: String,
     val url: String,
     val slot: Int,
-    val dark: Boolean = false,
+    /** 0 = follow Kutir's theme (and the phone), 1 = always dark, 2 = always light. */
+    val darkMode: Int = 0,
     val adblock: Boolean = true,
     val desktop: Boolean = false,
     val css: String = "",
@@ -28,7 +29,7 @@ data class LiteApp(
     val folder: String = ""
 ) {
     fun toJson(): JSONObject = JSONObject().put("name", name).put("url", url).put("slot", slot)
-        .put("dark", dark).put("adblock", adblock).put("desktop", desktop).put("css", css)
+        .put("darkMode", darkMode).put("adblock", adblock).put("desktop", desktop).put("css", css)
         .put("blockImages", blockImages).put("keepOn", keepOn).put("fullscreen", fullscreen)
         .put("pullRefresh", pullRefresh).put("lock", lock).put("chromeUA", chromeUA)
         .put("toolbar", toolbar).put("externalLinks", externalLinks).put("siteColor", siteColor)
@@ -37,7 +38,9 @@ data class LiteApp(
     companion object {
         fun fromJson(o: JSONObject) = LiteApp(
             o.getString("name"), o.getString("url"), o.getInt("slot"),
-            o.optBoolean("dark", false), o.optBoolean("adblock", true),
+            // older versions had only "dark" (on = always dark, off = light pages even in dark theme)
+            if (o.has("darkMode")) o.optInt("darkMode", 0).coerceIn(0, 2) else if (o.optBoolean("dark", false)) 1 else 0,
+            o.optBoolean("adblock", true),
             o.optBoolean("desktop", false), o.optString("css", ""),
             o.optBoolean("blockImages", false), o.optBoolean("keepOn", false),
             o.optBoolean("fullscreen", false), o.optBoolean("pullRefresh", true),
@@ -49,7 +52,9 @@ data class LiteApp(
     }
 }
 
-const val DEFAULT_LIST_URL = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"
+const val EASYLIST_URL = "https://easylist.to/easylist/easylist.txt"
+const val STEVENBLACK_URL = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"
+const val DEFAULT_LIST_URL = EASYLIST_URL
 
 data class Settings(
     val builtin: Boolean = true,
@@ -60,7 +65,9 @@ data class Settings(
     /** 0 = follow the phone, 1 = light, 2 = dark. */
     val theme: Int = 0,
     /** Settings every new app starts with (name, url and slot are ignored). */
-    val defaults: LiteApp = LiteApp("", "", 0)
+    val defaults: LiteApp = LiteApp("", "", 0),
+    /** Bumped when Kutir changes the default lists, so existing installs get them once. */
+    val listsVersion: Int = 1
 )
 
 /** Shared by all processes through plain files (each Lite App runs in its own process). */
@@ -105,7 +112,8 @@ object Store {
             o.optString("rules", ""), o.optBoolean("lockMain", false), o.optBoolean("grid", true),
             o.optInt("theme", 0),
             o.optJSONObject("defaults")?.let { d ->
-                LiteApp.fromJson(d.put("name", "").put("url", "").put("slot", 0)) } ?: LiteApp("", "", 0))
+                LiteApp.fromJson(d.put("name", "").put("url", "").put("slot", 0)) } ?: LiteApp("", "", 0),
+            o.optInt("listsVersion", 0))
     } catch (_: Exception) { Settings() }
 
     fun settingsJson(c: Context): JSONObject = try { JSONObject(settingsFile(c).readText()) } catch (_: Exception) { JSONObject() }
@@ -114,7 +122,7 @@ object Store {
         settingsFile(c).writeText(
             JSONObject().put("builtin", s.builtin).put("listUrl", s.listUrl).put("rules", s.rules)
                 .put("lockMain", s.lockMain).put("grid", s.grid).put("theme", s.theme)
-                .put("defaults", s.defaults.toJson()).toString())
+                .put("defaults", s.defaults.toJson()).put("listsVersion", s.listsVersion).toString())
     }
 
     // After a Lite App is deleted its cookies are wiped the next time that slot starts.

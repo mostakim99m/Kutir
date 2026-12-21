@@ -16,6 +16,13 @@ class KutirApp : Application() {
     override fun onCreate() {
         super.onCreate()
         DynamicColors.applyToActivitiesIfAvailable(this)
-        applyTheme(Store.settings(this).theme)
+        val s = Store.settings(this)
+        applyTheme(s.theme)
+        // Kutir 2.4 makes EasyList a default list: add it once to existing installs and fetch it.
+        if (s.listsVersion < 1) {
+            val urls = (listOf(EASYLIST_URL) + s.listUrl.lines().map { it.trim() }.filter { it.startsWith("http") }).distinct()
+            Store.saveSettings(this, s.copy(listUrl = urls.joinToString("\n"), listsVersion = 1))
+            AdBlock.listFile(this).setLastModified(0)
+        }
     }
 }

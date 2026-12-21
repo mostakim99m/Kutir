@@ -26,6 +26,15 @@ object Lock {
         })
         bp.authenticate(info)
     }
+
+    /**
+     * Runs [action] only after the fingerprint / screen lock when [needed].
+     * Without any phone lock there is nothing to check, so it just runs.
+     */
+    fun require(a: FragmentActivity, title: String, needed: Boolean, action: () -> Unit) {
+        if (!needed || !available(a)) { action(); return }
+        prompt(a, title, action, {})
+    }
 }
 
 /** Hides the screen and asks for fingerprint / screen lock when the activity starts, or after 30 s away. */

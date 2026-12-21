@@ -24,6 +24,7 @@ import com.google.android.material.textfield.TextInputLayout
 class AppSettingsActivity : AppCompatActivity() {
     private lateinit var app: LiteApp
     private lateinit var col: LinearLayout
+    private var guard: LockGuard? = null
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun color(attr: Int) = MaterialColors.getColor(this, attr, 0)
@@ -38,7 +39,12 @@ class AppSettingsActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(28), dp(20), dp(32))
         }
-        setContentView(ScrollView(this).apply { addView(col) })
+        val scroll = ScrollView(this).apply { addView(col) }
+        setContentView(scroll)
+        if (app.lock && Lock.available(this)) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            guard = LockGuard(this, "Unlock ${app.name} settings").also { it.enabled = true; it.content = scroll }
+        }
 
         // Header: icon, name, site
         col.addView(LinearLayout(this).apply {
@@ -60,7 +66,7 @@ class AppSettingsActivity : AppCompatActivity() {
         })
 
         section("Appearance")
-        switch("Dark mode", "Darken sites that have no dark theme", app.dark) { app = app.copy(dark = it); true }
+        darkModeRow()
         switch("Toolbar", "Title, reload and menu at the top", app.toolbar) { app = app.copy(toolbar = it); true }
         switch("Hide toolbar while scrolling", "It slides away as you read and comes back when you scroll up",
             app.autoHideBar) { app = app.copy(autoHideBar = it); true }
@@ -168,6 +174,35 @@ class AppSettingsActivity : AppCompatActivity() {
         col.addView(row)
     }
 
+    /** Follow Kutir's theme / always dark / always light. Dark darkens sites that have no dark theme. */
+    private fun darkModeRow() {
+        val modes = arrayOf("Follow the theme", "Always dark", "Always light")
+        val sub = TextView(this).apply {
+            text = modes[app.darkMode]
+            setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
+            setTextColor(color(com.google.android.material.R.attr.colorOnSurfaceVariant))
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(10), 0, dp(10))
+            addView(TextView(context).apply {
+                text = "Dark mode"
+                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyLarge)
+                setTextColor(color(com.google.android.material.R.attr.colorOnSurface))
+            })
+            addView(sub)
+            val tv = android.util.TypedValue()
+            if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)) setBackgroundResource(tv.resourceId)
+            setOnClickListener {
+                MaterialAlertDialogBuilder(context).setTitle("Dark mode")
+                    .setSingleChoiceItems(modes, app.darkMode) { d, i ->
+                        app = app.copy(darkMode = i); sub.text = modes[i]; d.dismiss()
+                    }.show()
+            }
+        }
+        col.addView(row)
+    }
+
     private fun textSize() {
         val label = TextView(this).apply {
             setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyLarge)
@@ -182,6 +217,9 @@ class AppSettingsActivity : AppCompatActivity() {
         col.addView(slider)
         col.addView(View(this), LinearLayout.LayoutParams(1, dp(2)))
     }
+
+    override fun onStart() { super.onStart(); guard?.onStart() }
+    override fun onStop() { super.onStop(); guard?.onStop() }
 
     companion object { const val EXTRA_SLOT = "slot" }
 }

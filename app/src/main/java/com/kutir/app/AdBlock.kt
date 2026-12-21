@@ -88,7 +88,12 @@ object AdBlock {
         return matches(imported, host)
     }
 
-    private fun parseHost(raw: String): String? {
+    private val domainRe = Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
+    /** Adblock-style options that still mean "block this whole domain". */
+    private val wholeDomainOptions = setOf("third-party", "3p", "important", "all", "document", "popup")
+
+    /** One line of a hosts file, a domain list or an Adblock (EasyList) list → a domain to block, or null. */
+    internal fun parseHost(raw: String): String? {
         val r = raw.trim()
         if (r.isEmpty() || r.startsWith("!") || r.startsWith("@@") || r.startsWith("[")) return null
         if (r.contains("##") || r.contains("#@") || r.contains("#?") || r.contains("#$")) return null
@@ -97,11 +102,20 @@ object AdBlock {
         val t = l.split(Regex("\\s+"))
         val d = when {
             t.size >= 2 && (t[0] == "0.0.0.0" || t[0] == "127.0.0.1") -> t[1]
-            t.size == 1 && l.startsWith("||") -> l.removePrefix("||").substringBefore('^').substringBefore('$')
+            t.size == 1 && l.startsWith("||") -> {
+                // ||example.com^ or ||example.com^$third-party; anything narrower (a path, $script…) is skipped
+                val body = l.removePrefix("||")
+                val host = body.substringBefore('^').substringBefore('$')
+                val rest = body.removePrefix(host)
+                if (rest.isNotEmpty() && !rest.startsWith("^")) return null
+                val opts = rest.removePrefix("^").let { if (it.startsWith("$")) it.substring(1) else if (it.isEmpty()) "" else return null }
+                if (opts.isNotEmpty() && opts.split(',').any { it !in wholeDomainOptions }) return null
+                host
+            }
             t.size == 1 -> l
             else -> return null
         }
-        if (!d.contains('.') || d.contains('/') || d.contains('*') || d.contains(':')) return null
+        if (!domainRe.matches(d)) return null
         if (d.all { it.isDigit() || it == '.' }) return null
         return d
     }
@@ -110,8 +124,20 @@ object AdBlock {
      * Downloads several hosts / domain lists and merges them into one file.
      * done(total, failedLists) runs on the main thread.
      */
+    @Volatile private var downloading = false
+
+    /** Downloads the chosen lists when they are missing or older than a week (quietly, in the background). */
+    fun refreshIfStale(c: Context) {
+        val urls = Store.settings(c).listUrl.lines().map { it.trim() }.filter { it.startsWith("http") }
+        if (urls.isEmpty() || downloading) return
+        val f = listFile(c)
+        if (f.exists() && System.currentTimeMillis() - f.lastModified() < 7L * 24 * 3600 * 1000) return
+        download(c, urls) { _, _ -> }
+    }
+
     fun download(c: Context, urls: List<String>, done: (Int, Int) -> Unit) {
         val app = c.applicationContext
+        downloading = true
         Thread {
             val out = HashSet<String>()
             var failed = 0
@@ -129,6 +155,7 @@ object AdBlock {
             }
             if (out.isNotEmpty()) listFile(app).writeText(out.joinToString("\n"))
             val total = out.size
+            downloading = false
             Handler(Looper.getMainLooper()).post { done(total, failed) }
         }.start()
     }

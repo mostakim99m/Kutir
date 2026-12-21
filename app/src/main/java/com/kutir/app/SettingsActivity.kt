@@ -26,12 +26,17 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var listsHint: TextView
     private lateinit var rulesHint: TextView
     private lateinit var browserHint: TextView
+    private var lockSwitch: com.google.android.material.materialswitch.MaterialSwitch? = null
+    private var silent = false
 
     private val presetNames = arrayOf(
-        "StevenBlack Unified (ads and malware)", "AdAway", "Peter Lowe's list", "AdGuard DNS filter"
+        "EasyList (ads)", "EasyPrivacy (trackers)", "StevenBlack Unified (ads and malware)",
+        "AdAway", "Peter Lowe's list", "AdGuard DNS filter"
     )
     private val presetUrls = arrayOf(
-        DEFAULT_LIST_URL,
+        EASYLIST_URL,
+        "https://easylist.to/easylist/easyprivacy.txt",
+        STEVENBLACK_URL,
         "https://adaway.org/hosts.txt",
         "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=hosts&showintro=0&mimetype=plaintext",
         "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt"
@@ -93,7 +98,14 @@ class SettingsActivity : AppCompatActivity() {
         ui.note("Settings every new app starts with. You can still change each app on its own page.")
         fun d(f: (LiteApp) -> LiteApp): Boolean { save(s.copy(defaults = f(s.defaults))); return true }
         ui.switch("Block ads", null, s.defaults.adblock) { v -> d { it.copy(adblock = v) } }
-        ui.switch("Dark mode", null, s.defaults.dark) { v -> d { it.copy(dark = v) } }
+        val modes = arrayOf("Follow the theme", "Always dark", "Always light")
+        var modeHint: TextView? = null
+        modeHint = ui.action("Dark mode", modes[s.defaults.darkMode]) {
+            MaterialAlertDialogBuilder(this).setTitle("Dark mode for new apps")
+                .setSingleChoiceItems(modes, s.defaults.darkMode) { dlg, i ->
+                    d { it.copy(darkMode = i) }; modeHint?.text = modes[i]; dlg.dismiss()
+                }.show()
+        }
         ui.switch("Toolbar", null, s.defaults.toolbar) { v -> d { it.copy(toolbar = v) } }
         ui.switch("Hide toolbar while scrolling", null, s.defaults.autoHideBar) { v -> d { it.copy(autoHideBar = v) } }
         ui.switch("Site colour", null, s.defaults.siteColor) { v -> d { it.copy(siteColor = v) } }
@@ -107,7 +119,7 @@ class SettingsActivity : AppCompatActivity() {
                 .setPositiveButton("Apply") { _, _ ->
                     val x = s.defaults
                     Store.save(this, Store.load(this).map {
-                        it.copy(adblock = x.adblock, dark = x.dark, toolbar = x.toolbar, autoHideBar = x.autoHideBar, siteColor = x.siteColor,
+                        it.copy(adblock = x.adblock, darkMode = x.darkMode, toolbar = x.toolbar, autoHideBar = x.autoHideBar, siteColor = x.siteColor,
                             externalLinks = x.externalLinks, chromeUA = x.chromeUA, desktop = x.desktop,
                             pullRefresh = x.pullRefresh)
                     })
@@ -129,16 +141,23 @@ class SettingsActivity : AppCompatActivity() {
         listsHint = ui.action("Filter lists", "") { listsDialog() }
         ui.action("Update lists now", "Download the chosen lists again") { download() }
         rulesHint = ui.action("Custom rules", "") { rulesDialog() }
-        ui.action("Remove downloaded lists", "Free the space; the built-in list still works") {
-            AdBlock.listFile(this).delete(); refreshAdHints()
+        ui.action("Turn off filter lists", "Remove the downloaded lists; the built-in list still works") {
+            save(s.copy(listUrl = "")); AdBlock.listFile(this).delete(); refreshAdHints()
         }
         refreshAdHints()
 
         // Privacy and security
         ui.section("Privacy and security")
-        ui.switch("Lock Kutir", "Fingerprint or screen lock to open the app list", s.lockMain) { v ->
-            if (v && !Lock.available(this)) {
+        lockSwitch = ui.switch("Lock Kutir", "Fingerprint or screen lock to open the app list", s.lockMain) { v ->
+            if (silent) {
+                true
+            } else if (v && !Lock.available(this)) {
                 toast("Set up a fingerprint or screen lock in phone settings first"); false
+            } else if (!v && Lock.available(this)) {
+                // Turning the lock off must be confirmed by the owner; the switch flips only after unlocking.
+                Lock.prompt(this, "Unlock to turn off the lock",
+                    { save(s.copy(lockMain = false)); silent = true; lockSwitch?.isChecked = false; silent = false }, {})
+                false
             } else { save(s.copy(lockMain = v)); true }
         }
         ui.action("Clear cookies of all apps", "Signs you out of every app") {
@@ -158,7 +177,10 @@ class SettingsActivity : AppCompatActivity() {
             backupLauncher.launch("kutir-backup.json")
         }
         ui.action("Restore", "Replace your apps and settings with a backup file") {
-            restoreLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+            val locked = s.lockMain || Store.load(this).any { it.lock }
+            Lock.require(this, "Unlock to restore", locked) {
+                restoreLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+            }
         }
 
         col.addView(TextView(this).apply {
@@ -215,7 +237,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun download() {
         val u = urls()
-        if (u.isEmpty()) { toast("Choose at least one list"); return }
+        if (u.isEmpty()) { AdBlock.listFile(this).delete(); refreshAdHints(); toast("No filter lists"); return }
         listsHint.text = "Downloading ${u.size} list(s)…"
         AdBlock.download(this, u) { total, failed ->
             toast(if (total == 0) "Download failed"

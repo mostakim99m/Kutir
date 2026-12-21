@@ -95,6 +95,12 @@ abstract class WebActivity : AppCompatActivity() {
         if (r != null) { if (res.values.all { it }) r.grant(r.resources) else r.deny() }
     }
 
+    private var pendingDownload: (() -> Unit)? = null
+    private val storageLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        val d = pendingDownload; pendingDownload = null
+        if (ok) d?.invoke() else Toast.makeText(this, "Downloads need storage access", Toast.LENGTH_SHORT).show()
+    }
+
     private val geoLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         pendingGeo?.let { it.second.invoke(it.first, ok, false) }
         pendingGeo = null
@@ -172,8 +178,11 @@ abstract class WebActivity : AppCompatActivity() {
         }
         val app = found
         if (app != null) {
-            delegate.localNightMode =
-                if (app.dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_UNSPECIFIED
+            delegate.localNightMode = when (app.darkMode) {
+                1 -> AppCompatDelegate.MODE_NIGHT_YES
+                2 -> AppCompatDelegate.MODE_NIGHT_NO
+                else -> AppCompatDelegate.MODE_NIGHT_UNSPECIFIED   // Kutir's theme, which may follow the phone
+            }
         }
         super.onCreate(savedInstanceState)
         if (app == null) { finish(); return }
@@ -237,8 +246,8 @@ abstract class WebActivity : AppCompatActivity() {
         if (app.keepOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (app.fullscreen) setBars(true)
 
-        if (Store.takeClear(this, slot)) {
-            CookieManager.getInstance().removeAllCookies(null)
+        val clearFirst = Store.takeClear(this, slot)
+        if (clearFirst) {
             WebStorage.getInstance().deleteAllData()
             web.clearCache(true)
         }
@@ -265,7 +274,8 @@ abstract class WebActivity : AppCompatActivity() {
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
 
-        if (app.dark) {
+        // In a dark theme, sites without a dark design of their own are darkened too.
+        if (isNight()) {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
                 WebSettingsCompat.setAlgorithmicDarkeningAllowed(web.settings, true)
             } else if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
@@ -350,6 +360,10 @@ abstract class WebActivity : AppCompatActivity() {
 
             override fun onPermissionRequest(r: PermissionRequest) {
                 runOnUiThread {
+                    // Only the app's own site may use the camera or microphone, not ads or other embedded sites.
+                    if (!Links.sameSite(r.origin.host, Uri.parse(app.url).host) && !sameSite(r.origin.host)) {
+                        r.deny(); return@runOnUiThread
+                    }
                     val need = mutableListOf<String>()
                     for (res in r.resources) {
                         if (res == PermissionRequest.RESOURCE_VIDEO_CAPTURE) need.add(Manifest.permission.CAMERA)
@@ -362,6 +376,10 @@ abstract class WebActivity : AppCompatActivity() {
             }
 
             override fun onGeolocationPermissionsShowPrompt(origin: String, cb: GeolocationPermissions.Callback) {
+                val host = Uri.parse(origin).host
+                if (!Links.sameSite(host, Uri.parse(app.url).host) && !sameSite(host)) {
+                    cb.invoke(origin, false, false); return
+                }
                 if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
                     cb.invoke(origin, true, false)
                 } else {
@@ -390,7 +408,18 @@ abstract class WebActivity : AppCompatActivity() {
             }
         }
 
-        if (savedInstanceState == null) web.loadUrl(startUrl) else web.restoreState(savedInstanceState)
+        if (clearFirst) {
+            // Removing cookies is asynchronous: load only once they are gone, so the old login can't leak in.
+            CookieManager.getInstance().removeAllCookies {
+                CookieManager.getInstance().flush()
+                loadFresh(startUrl)
+            }
+        } else if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) {
+            loadFresh(startUrl)
+        } else {
+            // Restoring shows the page from the cache; reload it so it is current.
+            web.post { web.reload() }
+        }
     }
 
     /** Non-web links: tel:, mailto:, market:, and intent:// with its browser fallback. */
@@ -411,7 +440,13 @@ abstract class WebActivity : AppCompatActivity() {
         }
     }
 
+    /** Opens a page asking the server for a current copy (not one from the cache). */
+    private fun loadFresh(u: String) = web.loadUrl(u, mapOf("Cache-Control" to "no-cache", "Pragma" to "no-cache"))
+
     private fun showBar() = app.toolbar && !app.fullscreen
+
+    private fun isNight() = (resources.configuration.uiMode and
+        android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
 
     /** Slides the toolbar away (or back); the page grows into the space like in a browser. */
     private fun setBarShown(show: Boolean) {
@@ -446,7 +481,7 @@ abstract class WebActivity : AppCompatActivity() {
     override fun onNewIntent(i: Intent) {
         super.onNewIntent(i)
         val u = i.getStringExtra(Links.EXTRA_URL)
-        if (u != null && ::web.isInitialized) web.loadUrl(u)
+        if (u != null && ::web.isInitialized) loadFresh(u)
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -534,6 +569,8 @@ abstract class WebActivity : AppCompatActivity() {
     /** Status bar and toolbar take the site's theme-color (or page background). */
     private fun applySiteColor(raw: String?) {
         val c = parseCssColor(raw?.trim('"')) ?: return
+        // In a dark theme a light site colour would make white bars over a darkened page: keep the dark ones.
+        if (isNight() && androidx.core.graphics.ColorUtils.calculateLuminance(c) > 0.3) return
         barColor = c
         val light = androidx.core.graphics.ColorUtils.calculateLuminance(c) > 0.5
         val fg = if (light) Color.parseColor("#1B1B1F") else Color.WHITE
@@ -583,7 +620,7 @@ abstract class WebActivity : AppCompatActivity() {
                 4 -> Links.openInBrowser(this, Uri.parse(url), barColor)
                 5 -> openFind()
                 6 -> textSizeDialog()
-                7 -> web.loadUrl(app.url)
+                7 -> loadFresh(app.url)
             }
             true
         }
@@ -631,6 +668,12 @@ abstract class WebActivity : AppCompatActivity() {
 
     private fun download(url: String, ua: String?, cd: String?, mime: String?) {
         if (!url.startsWith("http")) { Toast.makeText(this, "This file can't be downloaded", Toast.LENGTH_SHORT).show(); return }
+        if (android.os.Build.VERSION.SDK_INT <= 28 &&
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            pendingDownload = { download(url, ua, cd, mime) }
+            storageLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            return
+        }
         try {
             val name = URLUtil.guessFileName(url, cd, mime)
             val req = DownloadManager.Request(Uri.parse(url))
