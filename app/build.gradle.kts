@@ -9,7 +9,7 @@ android {
         applicationId = "com.kutir.app"
         minSdk = 28
         targetSdk = 34
-        // versionCode rises with every CI build (+10 keeps it above the old fixed 6); bump versionName for a release.
+        // The code rises with every CI build (+10 keeps it above the old fixed 6); bump the name below for a release.
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0) + 10
         versionName = "2.0.0"
     }

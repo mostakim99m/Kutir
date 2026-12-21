@@ -39,7 +39,8 @@ jobs:
             git push
           fi
           echo "HEAD_SHA=$(git rev-parse HEAD)" >> $GITHUB_ENV
-          V=$(grep -m1 versionName app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
+          V=$(grep -m1 -E '^\s*versionName = "' app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
+          echo "$V" | grep -qE '^[0-9][0-9.]*$' || { echo "::error::Could not read versionName from app/build.gradle.kts"; exit 1; }
           echo "VERSION=$V" >> $GITHUB_ENV
 
       - uses: actions/setup-java@v4
@@ -76,6 +77,13 @@ jobs:
 
       - name: Rename APK
         run: cp app/build/outputs/apk/release/app-release.apk Kutir.apk
+
+      - name: Remove releases with a broken tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.tag_name | test("^(v[0-9][0-9.]*|build-[0-9]+)$") | not) | .id' |
+            while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
