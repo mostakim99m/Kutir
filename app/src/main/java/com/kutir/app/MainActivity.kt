@@ -233,7 +233,7 @@ class MainActivity : AppCompatActivity() {
                     Store.markClear(this, slot)
                     Icons.delete(this, slot)
                     tried.remove(slot)
-                    apps.add(LiteApp(n, u, slot))
+                    apps.add(Store.newApp(this, n, u, slot))
                     save()
                 } else {
                     if (existing.url != u) { Icons.delete(this, slot); tried.remove(slot) }

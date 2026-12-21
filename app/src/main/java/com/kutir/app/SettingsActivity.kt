@@ -1,16 +1,31 @@
 package com.kutir.app
 
+import android.app.role.RoleManager
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
-import android.view.View
-import android.widget.CompoundButton
-import android.widget.EditText
+import android.text.InputType
+import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.R as M
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 
+/** Kutir's own settings. Every change is saved at once; apps pick it up the next time they open. */
 class SettingsActivity : AppCompatActivity() {
-    private lateinit var status: TextView
+    private lateinit var ui: SettingsUi
+    private lateinit var s: Settings
+    private lateinit var listsHint: TextView
+    private lateinit var rulesHint: TextView
+    private lateinit var browserHint: TextView
 
     private val presetNames = arrayOf(
         "StevenBlack Unified (ads and malware)", "AdAway", "Peter Lowe's list", "AdGuard DNS filter"
@@ -23,17 +38,10 @@ class SettingsActivity : AppCompatActivity() {
     )
 
     private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
+    private fun save(n: Settings) { s = n; Store.saveSettings(this, n) }
+    private fun urls() = s.listUrl.lines().map { it.trim() }.filter { it.startsWith("http") }.distinct()
 
-    private fun refreshStatus() {
-        val f = AdBlock.listFile(this)
-        status.text = if (f.exists()) "Downloaded lists: ${f.useLines { it.count() }} domains" else "No downloaded lists"
-    }
-
-    private fun urlsOf(et: EditText) =
-        et.text.toString().lines().map { it.trim() }.filter { it.startsWith("http") }.distinct()
-
-    private val backupLauncher = registerForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")) { uri ->
+    private val backupLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@registerForActivityResult
         try {
             contentResolver.openOutputStream(uri)?.use { it.write(Backup.export(this).toByteArray()) }
@@ -41,60 +49,98 @@ class SettingsActivity : AppCompatActivity() {
         } catch (e: Exception) { toast("Backup failed") }
     }
 
-    private val restoreLauncher = registerForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+    private val restoreLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
         val text = try { contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } } catch (_: Exception) { null }
         val n = text?.let { Backup.import(this, it) } ?: -1
         if (n < 0) toast("This is not a Kutir backup")
-        else { toast("Restored $n app(s)"); finish() }
+        else { toast("Restored $n app(s)"); KutirApp.applyTheme(Store.settings(this).theme); finish() }
     }
+
+    private val roleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { refreshBrowserHint() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_settings)
-        findViewById<android.widget.TextView>(R.id.tv_version).text =
-            "Kutir " + packageManager.getPackageInfo(packageName, 0).versionName
-        val s = Store.settings(this)
-        val sw = findViewById<CompoundButton>(R.id.sw_builtin)
-        val swLock = findViewById<CompoundButton>(R.id.sw_lock)
-        val etUrl = findViewById<EditText>(R.id.et_list_url)
-        val etRules = findViewById<EditText>(R.id.et_rules)
-        status = findViewById(R.id.tv_list_status)
-        sw.isChecked = s.builtin
-        swLock.isChecked = s.lockMain
-        etUrl.setText(s.listUrl)
-        etRules.setText(s.rules)
-        refreshStatus()
+        s = Store.settings(this)
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, 0)
+        }
+        ui = SettingsUi(this, col)
+        col.setPadding(ui.dp(20), ui.dp(28), ui.dp(20), ui.dp(32))
+        setContentView(ScrollView(this).apply { addView(col) })
 
-        findViewById<View>(R.id.btn_presets).setOnClickListener {
-            val have = urlsOf(etUrl)
-            val on = BooleanArray(presetUrls.size) { presetUrls[it] in have }
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Popular filter lists")
-                .setMultiChoiceItems(presetNames, on) { _, i, c -> on[i] = c }
-                .setPositiveButton("Add") { _, _ ->
-                    val all = have.toMutableList()
-                    for (i in presetUrls.indices) if (on[i] && presetUrls[i] !in all) all.add(presetUrls[i])
-                    etUrl.setText(all.joinToString("\n"))
+        col.addView(TextView(this).apply {
+            text = "Settings"
+            setTextAppearance(M.style.TextAppearance_Material3_HeadlineMedium)
+            setTextColor(ui.color(M.attr.colorOnSurface))
+        })
+
+        // Appearance
+        ui.section("Appearance")
+        val themes = arrayOf("Follow the phone", "Light", "Dark")
+        var themeHint: TextView? = null
+        themeHint = ui.action("Theme", themes[s.theme]) {
+            MaterialAlertDialogBuilder(this).setTitle("Theme")
+                .setSingleChoiceItems(themes, s.theme) { d, i ->
+                    save(s.copy(theme = i)); themeHint?.text = themes[i]; d.dismiss()
+                    KutirApp.applyTheme(i)
+                }.show()
+        }
+
+        // New apps
+        ui.section("New apps")
+        ui.note("Settings every new app starts with. You can still change each app on its own page.")
+        fun d(f: (LiteApp) -> LiteApp): Boolean { save(s.copy(defaults = f(s.defaults))); return true }
+        ui.switch("Block ads", null, s.defaults.adblock) { v -> d { it.copy(adblock = v) } }
+        ui.switch("Dark mode", null, s.defaults.dark) { v -> d { it.copy(dark = v) } }
+        ui.switch("Toolbar", null, s.defaults.toolbar) { v -> d { it.copy(toolbar = v) } }
+        ui.switch("Site colour", null, s.defaults.siteColor) { v -> d { it.copy(siteColor = v) } }
+        ui.switch("Open other sites in browser", null, s.defaults.externalLinks) { v -> d { it.copy(externalLinks = v) } }
+        ui.switch("Open as Chrome", null, s.defaults.chromeUA) { v -> d { it.copy(chromeUA = v) } }
+        ui.switch("Desktop site", null, s.defaults.desktop) { v -> d { it.copy(desktop = v) } }
+        ui.switch("Pull to refresh", null, s.defaults.pullRefresh) { v -> d { it.copy(pullRefresh = v) } }
+        ui.action("Apply to all apps", "Use these settings for the apps you already have") {
+            MaterialAlertDialogBuilder(this).setTitle("Apply to all apps?")
+                .setMessage("The switches above will replace the same settings in every app. Lock, text size and custom CSS stay as they are.")
+                .setPositiveButton("Apply") { _, _ ->
+                    val x = s.defaults
+                    Store.save(this, Store.load(this).map {
+                        it.copy(adblock = x.adblock, dark = x.dark, toolbar = x.toolbar, siteColor = x.siteColor,
+                            externalLinks = x.externalLinks, chromeUA = x.chromeUA, desktop = x.desktop,
+                            pullRefresh = x.pullRefresh)
+                    })
+                    toast("Applied. Takes effect next time each app opens")
                 }
                 .setNegativeButton("Cancel", null).show()
         }
-        findViewById<View>(R.id.btn_import).setOnClickListener {
-            val urls = urlsOf(etUrl)
-            if (urls.isEmpty()) { toast("Add at least one list URL"); return@setOnClickListener }
-            status.text = "Downloading ${urls.size} list(s)..."
-            AdBlock.download(this, urls) { total, failed ->
-                toast(if (total == 0) "Download failed"
-                      else "Imported $total domains" + if (failed > 0) " ($failed list(s) failed)" else "")
-                refreshStatus()
-            }
+
+        // Links
+        ui.section("Links")
+        browserHint = ui.action("Open web links with Kutir", "") { askBrowserRole() }
+        refreshBrowserHint()
+
+        // Ad block
+        ui.section("Ad block")
+        ui.switch("Built-in list", "A small list of the biggest ad and tracking networks", s.builtin) { v ->
+            save(s.copy(builtin = v)); true
         }
-        findViewById<View>(R.id.btn_remove).setOnClickListener {
-            AdBlock.listFile(this).delete()
-            refreshStatus()
+        listsHint = ui.action("Filter lists", "") { listsDialog() }
+        ui.action("Update lists now", "Download the chosen lists again") { download() }
+        rulesHint = ui.action("Custom rules", "") { rulesDialog() }
+        ui.action("Remove downloaded lists", "Free the space; the built-in list still works") {
+            AdBlock.listFile(this).delete(); refreshAdHints()
         }
-        findViewById<View>(R.id.btn_clear_all).setOnClickListener {
+        refreshAdHints()
+
+        // Privacy and security
+        ui.section("Privacy and security")
+        ui.switch("Lock Kutir", "Fingerprint or screen lock to open the app list", s.lockMain) { v ->
+            if (v && !Lock.available(this)) {
+                toast("Set up a fingerprint or screen lock in phone settings first"); false
+            } else { save(s.copy(lockMain = v)); true }
+        }
+        ui.action("Clear cookies of all apps", "Signs you out of every app") {
             MaterialAlertDialogBuilder(this)
                 .setTitle("Clear cookies of all apps?")
                 .setMessage("You will be signed out of every app.")
@@ -104,20 +150,136 @@ class SettingsActivity : AppCompatActivity() {
                 }
                 .setNegativeButton("Cancel", null).show()
         }
-        findViewById<View>(R.id.btn_backup).setOnClickListener { backupLauncher.launch("kutir-backup.json") }
-        findViewById<View>(R.id.btn_restore).setOnClickListener {
+
+        // Backup
+        ui.section("Backup")
+        ui.action("Back up", "Save your apps, their settings and ad block rules to a file. Logins are not included.") {
+            backupLauncher.launch("kutir-backup.json")
+        }
+        ui.action("Restore", "Replace your apps and settings with a backup file") {
             restoreLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
         }
-        findViewById<View>(R.id.btn_save).setOnClickListener {
-            if (swLock.isChecked && !Lock.available(this)) {
-                toast("Set up a fingerprint or screen lock in phone settings first")
-                return@setOnClickListener
-            }
-            val urls = urlsOf(etUrl).ifEmpty { listOf(DEFAULT_LIST_URL) }
-            Store.saveSettings(this, Store.settings(this).copy(builtin = sw.isChecked,
-                listUrl = urls.joinToString("\n"), rules = etRules.text.toString(), lockMain = swLock.isChecked))
-            toast("Saved. Applies next time you open an app")
-            finish()
+
+        col.addView(TextView(this).apply {
+            text = "Kutir " + packageManager.getPackageInfo(packageName, 0).versionName
+            setTextAppearance(M.style.TextAppearance_Material3_BodySmall)
+            setTextColor(ui.color(M.attr.colorOnSurfaceVariant))
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(32) })
+    }
+
+    override fun onResume() { super.onResume(); if (::browserHint.isInitialized) refreshBrowserHint() }
+
+    private fun isDefaultBrowser(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val rm = getSystemService(RoleManager::class.java)
+            return rm?.isRoleHeld(RoleManager.ROLE_BROWSER) == true
         }
+        val r = packageManager.resolveActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com")),
+            android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+        return r?.activityInfo?.packageName == packageName
+    }
+
+    private fun refreshBrowserHint() {
+        browserHint.visibility = android.view.View.VISIBLE
+        browserHint.text = if (isDefaultBrowser())
+            "On. Links of your apps' sites open in them; other links go to your browser"
+        else "Off. Make Kutir the default browser app so links of your apps' sites open in them"
+    }
+
+    private fun askBrowserRole() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !isDefaultBrowser()) {
+                val rm = getSystemService(RoleManager::class.java)
+                if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_BROWSER)) {
+                    roleLauncher.launch(rm.createRequestRoleIntent(RoleManager.ROLE_BROWSER)); return
+                }
+            }
+            roleLauncher.launch(Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+        } catch (_: Exception) {
+            toast("Open phone Settings › Apps › Default apps › Browser app")
+        }
+    }
+
+    private fun refreshAdHints() {
+        val f = AdBlock.listFile(this)
+        val n = urls().size
+        listsHint.visibility = android.view.View.VISIBLE
+        listsHint.text = "$n list(s) chosen · " +
+            if (f.exists()) "%,d domains downloaded".format(f.useLines { it.count() }) else "not downloaded yet"
+        val r = s.rules.lines().count { it.isNotBlank() && !it.trim().startsWith("#") }
+        rulesHint.visibility = android.view.View.VISIBLE
+        rulesHint.text = if (r == 0) "None. Block or allow sites yourself" else "$r rule(s)"
+    }
+
+    private fun download() {
+        val u = urls()
+        if (u.isEmpty()) { toast("Choose at least one list"); return }
+        listsHint.text = "Downloading ${u.size} list(s)…"
+        AdBlock.download(this, u) { total, failed ->
+            toast(if (total == 0) "Download failed"
+                  else "%,d domains".format(total) + if (failed > 0) " ($failed list(s) failed)" else "")
+            refreshAdHints()
+        }
+    }
+
+    private fun listsDialog() {
+        val custom = urls().filter { it !in presetUrls }
+        val names = presetNames + custom.toTypedArray()
+        val all = presetUrls + custom.toTypedArray()
+        val have = urls()
+        val on = BooleanArray(all.size) { all[it] in have }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Filter lists")
+            .setMultiChoiceItems(names, on) { _, i, v -> on[i] = v }
+            .setPositiveButton("Save and download") { _, _ ->
+                save(s.copy(listUrl = all.filterIndexed { i, _ -> on[i] }.joinToString("\n")))
+                refreshAdHints(); download()
+            }
+            .setNeutralButton("Add URL") { _, _ -> addListUrl() }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun addListUrl() {
+        val et = TextInputEditText(this).apply { inputType = InputType.TYPE_TEXT_VARIATION_URI; isSingleLine = true }
+        val til = TextInputLayout(this, null, M.attr.textInputOutlinedStyle).apply {
+            hint = "List URL"; helperText = "A hosts file or a domain list"; addView(et)
+        }
+        val box = LinearLayout(this).apply { setPadding(ui.dp(24), ui.dp(8), ui.dp(24), 0); addView(til, MATCH_PARENT, WRAP_CONTENT) }
+        MaterialAlertDialogBuilder(this).setTitle("Add a filter list").setView(box)
+            .setPositiveButton("Add") { _, _ ->
+                val u = et.text?.toString()?.trim() ?: ""
+                if (!u.startsWith("http")) { toast("Enter a full link starting with https://"); return@setPositiveButton }
+                save(s.copy(listUrl = (urls() + u).distinct().joinToString("\n")))
+                refreshAdHints(); listsDialog()
+            }
+            .setNegativeButton("Cancel") { _, _ -> listsDialog() }.show()
+    }
+
+    private fun rulesDialog() {
+        val et = TextInputEditText(this).apply {
+            setText(s.rules); minLines = 6; gravity = Gravity.TOP or Gravity.START
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            typeface = android.graphics.Typeface.MONOSPACE; textSize = 13f
+        }
+        val til = TextInputLayout(this, null, M.attr.textInputOutlinedStyle).apply {
+            hint = "One rule per line"; addView(et)
+        }
+        val help = TextView(this).apply {
+            text = "example.com  blocks a site and its subdomains\n*word*  blocks addresses that contain the word\n@@example.com  never blocks this site\n# comment"
+            typeface = android.graphics.Typeface.MONOSPACE; textSize = 12f
+            setTextColor(ui.color(M.attr.colorOnSurfaceVariant))
+            setPadding(0, ui.dp(10), 0, 0)
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(ui.dp(24), ui.dp(8), ui.dp(24), 0)
+            addView(til, MATCH_PARENT, WRAP_CONTENT); addView(help)
+        }
+        MaterialAlertDialogBuilder(this).setTitle("Custom rules").setView(box)
+            .setPositiveButton("Save") { _, _ ->
+                save(s.copy(rules = et.text?.toString() ?: "")); refreshAdHints()
+                toast("Saved. Applies next time you open an app")
+            }
+            .setNegativeButton("Cancel", null).show()
     }
 }

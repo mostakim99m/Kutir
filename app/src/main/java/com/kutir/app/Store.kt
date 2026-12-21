@@ -52,7 +52,11 @@ data class Settings(
     val listUrl: String = DEFAULT_LIST_URL,
     val rules: String = "",
     val lockMain: Boolean = false,
-    val grid: Boolean = true
+    val grid: Boolean = true,
+    /** 0 = follow the phone, 1 = light, 2 = dark. */
+    val theme: Int = 0,
+    /** Settings every new app starts with (name, url and slot are ignored). */
+    val defaults: LiteApp = LiteApp("", "", 0)
 )
 
 /** Shared by all processes through plain files (each Lite App runs in its own process). */
@@ -84,13 +88,20 @@ object Store {
         if (i >= 0) { list[i] = app; save(c, list) }
     }
 
+    /** A new app with the user's default settings. */
+    fun newApp(c: Context, name: String, url: String, slot: Int) =
+        settings(c).defaults.copy(name = name, url = url, slot = slot, css = "")
+
     fun find(c: Context, slot: Int) = load(c).firstOrNull { it.slot == slot }
     fun freeSlot(list: List<LiteApp>) = (0 until MAX).firstOrNull { s -> list.none { it.slot == s } }
 
     fun settings(c: Context): Settings = try {
         val o = JSONObject(settingsFile(c).readText())
         Settings(o.optBoolean("builtin", true), o.optString("listUrl", DEFAULT_LIST_URL),
-            o.optString("rules", ""), o.optBoolean("lockMain", false), o.optBoolean("grid", true))
+            o.optString("rules", ""), o.optBoolean("lockMain", false), o.optBoolean("grid", true),
+            o.optInt("theme", 0),
+            o.optJSONObject("defaults")?.let { d ->
+                LiteApp.fromJson(d.put("name", "").put("url", "").put("slot", 0)) } ?: LiteApp("", "", 0))
     } catch (_: Exception) { Settings() }
 
     fun settingsJson(c: Context): JSONObject = try { JSONObject(settingsFile(c).readText()) } catch (_: Exception) { JSONObject() }
@@ -98,7 +109,8 @@ object Store {
     fun saveSettings(c: Context, s: Settings) {
         settingsFile(c).writeText(
             JSONObject().put("builtin", s.builtin).put("listUrl", s.listUrl).put("rules", s.rules)
-                .put("lockMain", s.lockMain).put("grid", s.grid).toString())
+                .put("lockMain", s.lockMain).put("grid", s.grid).put("theme", s.theme)
+                .put("defaults", s.defaults.toJson()).toString())
     }
 
     // After a Lite App is deleted its cookies are wiped the next time that slot starts.

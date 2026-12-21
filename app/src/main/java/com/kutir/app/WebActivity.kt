@@ -170,7 +170,7 @@ abstract class WebActivity : AppCompatActivity() {
         val app = found
         if (app != null) {
             delegate.localNightMode =
-                if (app.dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+                if (app.dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_UNSPECIFIED
         }
         super.onCreate(savedInstanceState)
         if (app == null) { finish(); return }
@@ -355,15 +355,24 @@ abstract class WebActivity : AppCompatActivity() {
                 }
             }
         }
-        web.setDownloadListener { dl, ua, cd, mime, _ ->
-            val req = DownloadManager.Request(Uri.parse(dl))
-                .setMimeType(mime).addRequestHeader("User-Agent", ua)
-                .apply { CookieManager.getInstance().getCookie(dl)?.let { addRequestHeader("Cookie", it) } }
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalPublicDir(
-                    Environment.DIRECTORY_DOWNLOADS, URLUtil.guessFileName(dl, cd, mime))
-            (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
-            Toast.makeText(this, "Download started", Toast.LENGTH_SHORT).show()
+        web.setDownloadListener { dl, ua, cd, mime, _ -> download(dl, ua, cd, mime) }
+
+        // Long press on a link or an image: a menu like a browser's.
+        web.setOnLongClickListener {
+            val h = web.hitTestResult
+            when (h.type) {
+                WebView.HitTestResult.SRC_ANCHOR_TYPE -> { linkMenu(h.extra, null); true }
+                WebView.HitTestResult.IMAGE_TYPE -> { linkMenu(null, h.extra); true }
+                WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
+                    val img = h.extra
+                    val msg = android.os.Handler(mainLooper) { m ->
+                        linkMenu(m.data.getString("url"), img); true
+                    }.obtainMessage()
+                    web.requestFocusNodeHref(msg)
+                    true
+                }
+                else -> false   // text: normal selection
+            }
         }
 
         if (savedInstanceState == null) web.loadUrl(startUrl) else web.restoreState(savedInstanceState)
@@ -578,6 +587,66 @@ abstract class WebActivity : AppCompatActivity() {
                 web.settings.textZoom = 100; app = app.copy(textZoom = 100); Store.update(this, app)
             }
             .setOnCancelListener { web.settings.textZoom = app.textZoom }
+            .show()
+    }
+
+    private fun download(url: String, ua: String?, cd: String?, mime: String?) {
+        if (!url.startsWith("http")) { Toast.makeText(this, "This file can't be downloaded", Toast.LENGTH_SHORT).show(); return }
+        try {
+            val name = URLUtil.guessFileName(url, cd, mime)
+            val req = DownloadManager.Request(Uri.parse(url))
+                .apply {
+                    if (mime != null) setMimeType(mime)
+                    addRequestHeader("User-Agent", ua ?: web.settings.userAgentString)
+                    CookieManager.getInstance().getCookie(url)?.let { addRequestHeader("Cookie", it) }
+                    web.url?.let { addRequestHeader("Referer", it) }
+                }
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+            (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
+            Toast.makeText(this, "Downloading $name", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, "Download failed", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Opens a link the way a tap would: other sites go to the browser if the app is set so. */
+    private fun openLink(u: String) {
+        val uri = Uri.parse(u)
+        if (app.externalLinks && !sameSite(uri.host) && !Links.isAuth(uri)) Links.openInBrowser(this, uri, barColor)
+        else web.loadUrl(u)
+    }
+
+    private fun copy(text: String) {
+        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+            .setPrimaryClip(android.content.ClipData.newPlainText("link", text))
+        Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun shareText(text: String) = startActivity(Intent.createChooser(
+        Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share"))
+
+    private fun linkMenu(link: String?, image: String?) {
+        val items = mutableListOf<Pair<String, () -> Unit>>()
+        if (!link.isNullOrBlank() && !link.startsWith("javascript:")) {
+            items += "Open" to { openLink(link) }
+            items += "Open in browser" to { Links.openInBrowser(this, Uri.parse(link), barColor) }
+            items += "Copy link" to { copy(link) }
+            items += "Share link" to { shareText(link) }
+        }
+        if (!image.isNullOrBlank()) {
+            if (image.startsWith("http")) {
+                items += "Download image" to { download(image, null, null, null) }
+                items += "Open image" to { web.loadUrl(image) }
+                items += "Copy image link" to { copy(image) }
+                items += "Share image link" to { shareText(image) }
+            }
+        }
+        if (items.isEmpty()) return
+        val title = (link ?: image ?: "").let { if (it.length > 80) it.take(77) + "…" else it }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
             .show()
     }
 

@@ -38,7 +38,9 @@ object Backup {
             Store.saveSettings(c, cur.copy(
                 builtin = s.optBoolean("builtin", cur.builtin), listUrl = s.optString("listUrl", cur.listUrl),
                 rules = s.optString("rules", cur.rules), lockMain = s.optBoolean("lockMain", cur.lockMain),
-                grid = s.optBoolean("grid", cur.grid)))
+                grid = s.optBoolean("grid", cur.grid), theme = s.optInt("theme", cur.theme),
+                defaults = s.optJSONObject("defaults")?.let { d ->
+                    LiteApp.fromJson(d.put("name", "").put("url", "").put("slot", 0)) } ?: cur.defaults))
         }
         return list.size
     }
