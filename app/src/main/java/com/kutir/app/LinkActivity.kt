@@ -35,7 +35,7 @@ class LinkActivity : Activity() {
         if (app != null) {
             startActivity(Links.appIntent(this, app.slot, u.toString()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } else {
-            Links.openInBrowser(this, u)
+            Links.openOutside(this, u)
         }
     }
 }

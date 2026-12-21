@@ -271,10 +271,10 @@ abstract class WebActivity : AppCompatActivity() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 val u = r.url
                 if (u.scheme == "http" || u.scheme == "https") {
-                    if (app.externalLinks && r.isForMainFrame && r.hasGesture() && !r.isRedirect &&
-                        !sameSite(u.host) && !Links.isAuth(u)) {
-                        Links.openInBrowser(this@WebActivity, u, barColor)
-                        return true
+                    if (r.isForMainFrame && r.hasGesture() && !r.isRedirect && !sameSite(u.host) && !Links.isAuth(u)) {
+                        // A tapped link straight to a file is downloaded here, with this app's login.
+                        if (Links.looksLikeFile(u)) { download(u.toString(), null, null, null); return true }
+                        if (app.externalLinks) { Links.openOutside(this@WebActivity, u, barColor); return true }
                     }
                     return false
                 }
@@ -613,7 +613,7 @@ abstract class WebActivity : AppCompatActivity() {
     /** Opens a link the way a tap would: other sites go to the browser if the app is set so. */
     private fun openLink(u: String) {
         val uri = Uri.parse(u)
-        if (app.externalLinks && !sameSite(uri.host) && !Links.isAuth(uri)) Links.openInBrowser(this, uri, barColor)
+        if (app.externalLinks && !sameSite(uri.host) && !Links.isAuth(uri)) Links.openOutside(this, uri, barColor)
         else web.loadUrl(u)
     }
 

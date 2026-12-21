@@ -48,6 +48,41 @@ object Links {
             .map { it.activityInfo.packageName }.firstOrNull { it != c.packageName }
     }
 
+    /** Files that should be downloaded, not opened as a page, when a link points straight at them. */
+    private val fileExt = setOf(
+        "apk", "xapk", "zip", "rar", "7z", "tar", "gz", "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
+        "csv", "txt", "epub", "mp3", "m4a", "wav", "ogg", "flac", "mp4", "mkv", "webm", "avi", "mov",
+        "jpg", "jpeg", "png", "gif", "webp", "heic", "exe", "msi", "dmg", "iso", "bin", "torrent"
+    )
+
+    fun looksLikeFile(u: Uri): Boolean {
+        val last = u.lastPathSegment ?: return false
+        val ext = last.substringAfterLast('.', "").lowercase()
+        return ext in fileExt
+    }
+
+    /**
+     * A link to another site: the app made for it if one is installed (Play Store, YouTube, Maps…),
+     * otherwise a Custom Tab of a real browser.
+     */
+    fun openOutside(c: Context, u: Uri, toolbarColor: Int? = null) {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            try {
+                c.startActivity(Intent(Intent.ACTION_VIEW, u)
+                    .addCategory(Intent.CATEGORY_BROWSABLE)
+                    .addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER or Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            } catch (_: Exception) { /* no app for it: use the browser */ }
+        } else if (u.host == "play.google.com" && u.path?.startsWith("/store") == true) {
+            try {
+                c.startActivity(Intent(Intent.ACTION_VIEW, u).setPackage("com.android.vending")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            } catch (_: Exception) {}
+        }
+        openInBrowser(c, u, toolbarColor)
+    }
+
     /** Opens a web link in a Custom Tab of a real browser. */
     fun openInBrowser(c: Context, u: Uri, toolbarColor: Int? = null) {
         val pkg = browserPackage(c)
