@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.Toast
+import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
 
 /** Matching sites to lite apps and handing other links to a real browser (never back to Kutir). */
@@ -38,14 +39,22 @@ object Links {
     fun appFor(c: Context, u: Uri): LiteApp? =
         Store.load(c).firstOrNull { sameSite(Uri.parse(it.url).host, u.host) }
 
-    /** A browser other than Kutir: the default one if that is not Kutir, else the first found. */
+    /**
+     * A browser other than Kutir that can show the page: the default one if it supports Custom Tabs,
+     * else the first that does. Link pickers (e.g. LinkPilot) are default "browsers" without Custom Tabs;
+     * handing the link to them would only bring their picker back, so they are skipped when possible.
+     */
     private fun browserPackage(c: Context): String? {
         val pm = c.packageManager
         val probe = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE)
+        val all = pm.queryIntentActivities(probe, PackageManager.MATCH_ALL)
+            .map { it.activityInfo.packageName }.distinct().filter { it != c.packageName }
+        try {
+            CustomTabsClient.getPackageName(c, all, false)?.let { if (it != c.packageName) return it }
+        } catch (_: Exception) { }
         val def = pm.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
         if (def != null && def != c.packageName && def != "android") return def
-        return pm.queryIntentActivities(probe, PackageManager.MATCH_ALL)
-            .map { it.activityInfo.packageName }.firstOrNull { it != c.packageName }
+        return all.firstOrNull()
     }
 
     /** Files that should be downloaded, not opened as a page, when a link points straight at them. */
