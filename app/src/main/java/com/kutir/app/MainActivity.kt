@@ -21,6 +21,7 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.R as M
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 class VH(v: View) : RecyclerView.ViewHolder(v) {
@@ -104,6 +105,40 @@ class MainActivity : AppCompatActivity() {
         et.doAfterTextChanged { query = it?.toString()?.trim() ?: ""; filter() }
         dragHelper().attachToRecyclerView(rv)
         handleIntent(intent)
+        firstRunAbout()
+    }
+
+    /** Shown once, the first time the app opens: what it is, its version and who made it. */
+    private fun firstRunAbout() {
+        val prefs = getSharedPreferences("about", MODE_PRIVATE)
+        if (prefs.getBoolean("shown", false)) return
+        val dp = resources.displayMetrics.density
+        fun px(v: Int) = (v * dp + 0.5f).toInt()
+        fun attr(a: Int): Int {
+            val tv = android.util.TypedValue(); theme.resolveAttribute(a, tv, true); return tv.data
+        }
+        val box = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            setPadding(px(24), px(28), px(24), px(4))
+        }
+        fun line(t: String, style: Int, color: Int, top: Int) = box.addView(TextView(this).apply {
+            text = t; setTextAppearance(style); setTextColor(attr(color)); gravity = android.view.Gravity.CENTER
+        }, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(top) })
+        box.addView(ImageView(this).apply { setImageDrawable(packageManager.getApplicationIcon(packageName)) },
+            android.widget.LinearLayout.LayoutParams(px(72), px(72)))
+        line("Kutir", M.style.TextAppearance_Material3_HeadlineSmall, M.attr.colorOnSurface, 14)
+        line("Version " + packageManager.getPackageInfo(packageName, 0).versionName,
+            M.style.TextAppearance_Material3_BodyMedium, M.attr.colorOnSurfaceVariant, 2)
+        line("Turn any website into its own app, with a separate login, ad blocking and dark mode.",
+            M.style.TextAppearance_Material3_BodyLarge, M.attr.colorOnSurface, 16)
+        line("Developed by Mostakim Alam",
+            M.style.TextAppearance_Material3_BodySmall, M.attr.colorOnSurfaceVariant, 16)
+        MaterialAlertDialogBuilder(this)
+            .setView(box)
+            .setPositiveButton("Get started", null)
+            .setOnDismissListener { prefs.edit().putBoolean("shown", true).apply() }
+            .show()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -170,7 +205,7 @@ class MainActivity : AppCompatActivity() {
         for (f in listOf<String?>(null) + folders) {
             val chip = com.google.android.material.chip.Chip(this).apply {
                 setChipDrawable(com.google.android.material.chip.ChipDrawable.createFromAttributes(
-                    context, null, 0, com.google.android.material.R.style.Widget_Material3_Chip_Filter))
+                    context, null, 0, M.style.Widget_Material3_Chip_Filter))
                 text = f ?: "All"
                 id = View.generateViewId()
                 tag = f

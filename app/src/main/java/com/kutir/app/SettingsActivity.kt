@@ -184,14 +184,13 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         col.addView(TextView(this).apply {
-            text = "Kutir"
+            text = "Kutir " + packageManager.getPackageInfo(packageName, 0).versionName
             setTextAppearance(M.style.TextAppearance_Material3_TitleSmall)
             setTextColor(ui.color(M.attr.colorOnSurface))
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(32) })
         col.addView(TextView(this).apply {
-            text = "Version " + packageManager.getPackageInfo(packageName, 0).versionName +
-                "\nDeveloped by Mostakim Alam"
+            text = "Developed by Mostakim Alam"
             setTextAppearance(M.style.TextAppearance_Material3_BodySmall)
             setTextColor(ui.color(M.attr.colorOnSurfaceVariant))
             gravity = Gravity.CENTER
